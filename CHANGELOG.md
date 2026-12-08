@@ -2,6 +2,18 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.0.3 - 2026-12-08
+
+### Changed
+
+- **Livewire 4.4.12 or later** - Lingua now requires `livewire/livewire` `^4.4.12`. Livewire 4.4.9 to 4.4.12 are
+  security releases, and 4.4.12 also refuses any request on a lazy component that has not been loaded yet.
+
+### Security
+
+- **DOMPurify 3.5.1** - the bundled JavaScript now ships DOMPurify 3.5.1, which fixes two `SAFE_FOR_TEMPLATES`
+  bypasses (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
+
 ## 3.0.2 - 2026-10-29
 
 ### Fixed

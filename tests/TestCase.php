@@ -6,6 +6,7 @@ namespace Rivalex\Lingua\Tests;
 
 use Flux\FluxServiceProvider;
 use Illuminate\Config\Repository;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Livewire\LivewireServiceProvider;
@@ -16,6 +17,8 @@ use Rivalex\Lingua\LinguaServiceProvider;
 
 class TestCase extends \Orchestra\Testbench\TestCase
 {
+    private static bool $workerSkeletonReady = false;
+
     protected function getPackageProviders($app): array
     {
         return [
@@ -45,7 +48,8 @@ class TestCase extends \Orchestra\Testbench\TestCase
 
     public function defineEnvironment($app): void
     {
-        $langPath = __DIR__.'/tmp/lang';
+        $tmpPath = $this->tmpPath();
+        $langPath = $tmpPath.'/lang';
 
         // Wipe non-default locale entries (e.g. it.json written by file-mode tests)
         // before each test so the seeder never discovers stale locales and creates
@@ -98,7 +102,7 @@ class TestCase extends \Orchestra\Testbench\TestCase
         // otherwise every seeder run would import the full 26-locale catalogue,
         // making counts non-deterministic and the suite drastically slower.
         // Dedicated bundled-sync tests point this config at their own fixtures.
-        $bundledPath = __DIR__.'/tmp/bundled';
+        $bundledPath = $tmpPath.'/bundled';
         if (! is_dir($bundledPath)) {
             mkdir($bundledPath, 0777, true);
         }
@@ -114,6 +118,62 @@ class TestCase extends \Orchestra\Testbench\TestCase
                 'prefix' => '',
             ]);
         });
+    }
+
+    /**
+     * Base path of the Testbench application. Commands under test publish into the
+     * skeleton (config/lingua.php, migrations) and Lingua writes its lang lock under
+     * storage, so each parallel worker gets a fresh copy of the skeleton, created once
+     * per process, with an empty storage tree.
+     */
+    public static function applicationBasePath()
+    {
+        $skeleton = parent::applicationBasePath();
+        $token = getenv('TEST_TOKEN');
+
+        if (! is_string($token) || $token === '') {
+            return $skeleton;
+        }
+
+        $workerPath = __DIR__.'/tmp/parallel/'.$token.'/skeleton';
+
+        if (! self::$workerSkeletonReady) {
+            $files = new Filesystem;
+            $files->deleteDirectory($workerPath);
+            $files->ensureDirectoryExists($workerPath);
+
+            foreach ($files->directories($skeleton) as $directory) {
+                if (basename($directory) !== 'storage') {
+                    $files->copyDirectory($directory, $workerPath.'/'.basename($directory));
+                }
+            }
+
+            foreach ($files->files($skeleton, true) as $file) {
+                $files->copy($file->getPathname(), $workerPath.'/'.$file->getFilename());
+            }
+
+            foreach (['app/public', 'framework/cache/data', 'framework/sessions', 'framework/testing', 'framework/views', 'logs'] as $directory) {
+                $files->ensureDirectoryExists($workerPath.'/storage/'.$directory);
+            }
+
+            self::$workerSkeletonReady = true;
+        }
+
+        return $workerPath;
+    }
+
+    /**
+     * Scratch directory for the test lang and bundled paths. Each parallel worker
+     * (TEST_TOKEN, set by paratest) gets its own, because defineEnvironment wipes
+     * these directories before every test.
+     */
+    private function tmpPath(): string
+    {
+        $token = getenv('TEST_TOKEN');
+
+        return is_string($token) && $token !== ''
+            ? __DIR__.'/tmp/parallel/'.$token
+            : __DIR__.'/tmp';
     }
 
     protected function defineRoutes($router): void

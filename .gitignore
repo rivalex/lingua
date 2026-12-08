@@ -218,3 +218,4 @@ auth.json
 /public/build
 /tests/tmp/lang/en.json
 /tests/tmp/lang/.lingua-managed.json
+/tests/tmp/parallel/
