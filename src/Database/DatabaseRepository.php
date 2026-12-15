@@ -193,7 +193,7 @@ final class DatabaseRepository implements TranslationRepository, WritesTranslati
      */
     public function groups(): array
     {
-        return Translation::orderBy('group')->groupBy('group')->pluck('group')->toArray();
+        return Translation::groupNames();
     }
 
     /**
@@ -228,13 +228,25 @@ final class DatabaseRepository implements TranslationRepository, WritesTranslati
 
         $defaultLocale = linguaDefaultLocale();
 
-        // Load rows (group-scoped in SQL) and apply the locale/search filters in PHP.
-        // JSON-SQL functions are avoided to keep the package portable across database
-        // engines, so value-level matching never touches a JSON path expression.
+        // Unfiltered listing: the page is built in SQL, only one page is hydrated.
+        if ($search === '' && ! $onlyMissing) {
+            return Translation::query()
+                ->when($group !== '', fn ($q) => $q->where('group', $group))
+                ->orderBy('id')
+                ->paginate($perPage)
+                ->through(fn (Translation $m) => $this->toLine($m));
+        }
+
+        // Search and "only missing" match on values stored in a JSON column. They stay
+        // in PHP, over the group-scoped rows, to keep the package portable across
+        // database engines: JSON-SQL functions and JSON path expressions are never used.
         $rows = Translation::query()
+            ->toBase()
+            ->select(['id', 'group', 'key', 'group_key', 'type', 'text', 'is_vendor', 'vendor'])
             ->when($group, fn ($q) => $q->where('group', '=', $group))
+            ->orderBy('id')
             ->get()
-            ->map(fn ($model) => $this->toLine($model));
+            ->map(fn (object $record) => $this->lineFromRecord($record));
 
         if ($onlyMissing) {
             // "Missing" = key absent, null, or empty string - same definition used by
@@ -268,13 +280,15 @@ final class DatabaseRepository implements TranslationRepository, WritesTranslati
      */
     public function all(bool $includeVendor = true): Collection
     {
-        $query = Translation::select(['id', 'group', 'key', 'group_key', 'type', 'text', 'is_vendor', 'vendor']);
+        $query = Translation::query()
+            ->toBase()
+            ->select(['id', 'group', 'key', 'group_key', 'type', 'text', 'is_vendor', 'vendor']);
 
         if (! $includeVendor) {
             $query->where('is_vendor', false);
         }
 
-        return $query->get()->map(fn ($model) => $this->toLine($model));
+        return $query->orderBy('id')->get()->map(fn (object $record) => $this->lineFromRecord($record));
     }
 
     /**
@@ -404,6 +418,25 @@ final class DatabaseRepository implements TranslationRepository, WritesTranslati
             isVendor: (bool) $model->is_vendor,
             vendor: $model->vendor,
             id: $model->getKey(),
+        );
+    }
+
+    /**
+     * Convert a raw database record to a TranslationLine, matching toLine() without hydrating a model.
+     */
+    private function lineFromRecord(object $record): TranslationLine
+    {
+        $text = json_decode((string) $record->text, true);
+
+        return new TranslationLine(
+            group: (string) $record->group,
+            key: (string) $record->key,
+            groupKey: Str::squish((string) $record->group_key),
+            type: LinguaType::from($record->type),
+            text: is_array($text) ? $text : [],
+            isVendor: (bool) $record->is_vendor,
+            vendor: $record->vendor === null ? null : (string) $record->vendor,
+            id: $record->id,
         );
     }
 

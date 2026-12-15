@@ -14,6 +14,29 @@ final class CacheKey
     }
 
     /**
+     * Cache key for the per-locale translation counts.
+     *
+     * The `::` right after the prefix cannot collide with forGroup() or forVendorGroup(),
+     * which always have `.{locale}.` after the prefix.
+     */
+    public static function counts(): string
+    {
+        $prefix = config('lingua.cache.prefix', 'lingua.trans');
+
+        return "{$prefix}::counts";
+    }
+
+    /**
+     * Cache key for the list of distinct group names.
+     */
+    public static function groups(): string
+    {
+        $prefix = config('lingua.cache.prefix', 'lingua.trans');
+
+        return "{$prefix}::groups";
+    }
+
+    /**
      * Cache key for a vendor namespace group.
      *
      * Uses `{vendor}::` as a separator that cannot appear in plain group names,

@@ -180,7 +180,7 @@
         </div>
         <div class="relative">
             @island(name: 'translationTable', always: true)
-            <flux:table :paginate="$this->translations()" class="w-full">
+            <flux:table :paginate="$this->translations" class="w-full">
                 <flux:table.columns>
                     <flux:table.column
                         class="w-[20%]">@lang('lingua::lingua.translations.table.columns.group_key')</flux:table.column>
@@ -222,12 +222,17 @@
                 <flux:table.rows>
                     @foreach ($this->translations as $translation)
                         <livewire:lingua::translation.row :$currentLocale :translation-identity="$translation->identity()"
+                                                          :line="$translation"
                                                           :key="'translationRow_'.md5($translation->identity())"/>
                     @endforeach
                 </flux:table.rows>
                 @endisland
             </flux:table>
             @endisland
+            @if($currentLocale === linguaDefaultLocale())
+                <livewire:lingua::translation.update :$currentLocale :key="'translationUpdate_'.$currentLocale"/>
+            @endif
+            <livewire:lingua::translation.delete :$currentLocale :key="'translationDelete_'.$currentLocale"/>
         </div>
     </section>
 </div>

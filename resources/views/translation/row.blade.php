@@ -94,18 +94,16 @@
             <flux:textarea wire:model.blur.live="value"
                            :placeholder="__('lingua::lingua.translations.fields.text')"/>
         @else
-            <div x-cloak x-show="$wire.translationType === 'text'">
+            @if($translationType === 'text')
                 <x-lingua::editor wire:model.blur.live="value" type="text"
                                   :placeholder="__('lingua::lingua.translations.fields.text')"/>
-            </div>
-            <div x-cloak x-show="$wire.translationType === 'html'">
+            @elseif($translationType === 'html')
                 <x-lingua::editor wire:model.blur.live="value" type="html"
                                   :placeholder="__('lingua::lingua.translations.fields.html')"/>
-            </div>
-            <div x-cloak x-show="$wire.translationType === 'markdown'">
+            @else
                 <x-lingua::editor wire:model.blur.live="value" type="markdown"
                                   :placeholder="__('lingua::lingua.translations.fields.md')"/>
-            </div>
+            @endif
         @endif
     </flux:table.cell>
 
@@ -121,28 +119,14 @@
 {{--        @endif--}}
         <flux:button.group>
             @if($this->currentLocale === linguaDefaultLocale())
-                <flux:modal.trigger name="{{ $editModalName }}">
-                    <flux:button tabindex="-1" variant="primary" color="green"
-                                 icon="pencil-square"/>
-                </flux:modal.trigger>
+                <flux:button tabindex="-1" variant="primary" color="green"
+                             icon="pencil-square"
+                             wire:click="$dispatch('lingua-translation-edit', { identity: {{ \Illuminate\Support\Js::from($translation->identity()) }} })"/>
             @endif
             @if(!$translation->is_vendor)
-                <flux:modal.trigger name="{{ $deleteModalName }}">
-                    <flux:button tabindex="-1" variant="danger" icon="trash"></flux:button>
-                </flux:modal.trigger>
+                <flux:button tabindex="-1" variant="danger" icon="trash"
+                             wire:click="$dispatch('lingua-translation-delete', { identity: {{ \Illuminate\Support\Js::from($translation->identity()) }} })"></flux:button>
             @endif
         </flux:button.group>
-        @if($this->currentLocale === linguaDefaultLocale())
-            <livewire:lingua::translation.update
-                :translation-identity="$translation->identity()" :$currentLocale
-                wire:key="update-translation-{{ md5($translation->identity()) }}"
-                :modal-name="$editModalName"/>
-        @endif
-        @if(!$translation->is_vendor)
-            <livewire:lingua::translation.delete
-                :translation-identity="$translation->identity()" :$currentLocale
-                wire:key="delete-translation-{{ md5($translation->identity()) }}"
-                :modal-name="$deleteModalName"/>
-        @endif
     </flux:table.cell>
 </flux:table.row>

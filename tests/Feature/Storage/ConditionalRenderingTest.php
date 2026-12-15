@@ -50,7 +50,7 @@ it('Row in DB-mode has fileMode=false and shows lingua-editor', function (): voi
 
     $translation = Translation::create([
         'group' => 'row_cr', 'key' => 'db_mode_'.uniqid(),
-        'type' => 'text', 'text' => ['en' => 'Hello'],
+        'type' => 'html', 'text' => ['en' => '<p>Hello</p>'],
         'is_vendor' => false, 'vendor' => null,
     ]);
     $identity = $translation->group.'|'.$translation->key.'|0|';

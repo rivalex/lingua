@@ -6,9 +6,11 @@ namespace Rivalex\Lingua\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Rivalex\Lingua\Models\Translation;
 use Rivalex\Lingua\Support\MigrationPublisher;
+use Rivalex\Lingua\TranslationManager\CacheKey;
 
 /**
  * Safely remove Lingua from a host application.
@@ -105,6 +107,10 @@ final class UninstallCommand extends Command
         Schema::dropIfExists('language_lines');
         Schema::dropIfExists('lingua_settings');
         Schema::dropIfExists('languages');
+
+        $store = Cache::store(config('lingua.cache.store'));
+        $store->forget(CacheKey::counts());
+        $store->forget(CacheKey::groups());
 
         $this->info('Database tables dropped.');
     }

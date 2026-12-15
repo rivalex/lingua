@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Rivalex\Lingua\Livewire\Translation\Update;
 use Rivalex\Lingua\Models\Language;
@@ -278,4 +279,61 @@ it('responds to `updateTranslationModal.{identity}` event by refreshing defaults
         ->assertSet('group', $translation->group);
 
     $translation->delete();
+});
+
+it('mounts without an identity, renders the empty modal and runs no `language_lines` query', function () {
+    Livewire::test(Update::class, ['currentLocale' => 'en'])->assertOk();
+
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        if (str_contains(strtolower($query->sql), 'language_lines')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    Livewire::test(Update::class, ['currentLocale' => 'en'])
+        ->assertOk()
+        ->assertSet('translationIdentity', '')
+        ->assertSet('modalName', 'translation-update-modal');
+
+    expect($queries)->toBe([]);
+});
+
+it('opens on `lingua-translation-edit`: sets the identity, the form values and shows the modal', function () {
+    $translation = Translation::factory()->core()->create([
+        'group' => 'test', 'key' => 'update_open_'.uniqid(), 'type' => 'text', 'text' => ['en' => 'Opened text'],
+    ]);
+    $identity = $translation->group.'|'.$translation->key.'|0|';
+
+    Livewire::test(Update::class, ['currentLocale' => 'en'])
+        ->dispatch('lingua-translation-edit', identity: $identity)
+        ->assertSet('translationIdentity', $identity)
+        ->assertSet('group', $translation->group)
+        ->assertSet('key', $translation->key)
+        ->assertSet('textValue', 'Opened text')
+        ->assertSet('translationType', 'text')
+        ->assertDispatched('modal-show', name: 'translation-update-modal');
+});
+
+it('aborts 404 on `lingua-translation-edit` for an unknown identity and keeps the identity empty', function () {
+    Livewire::test(Update::class, ['currentLocale' => 'en'])
+        ->dispatch('lingua-translation-edit', identity: 'ghost|missing_key|0|')
+        ->assertNotFound()
+        ->assertSet('translationIdentity', '');
+});
+
+it('updates the opened line after `lingua-translation-edit`', function () {
+    $translation = Translation::factory()->core()->create([
+        'group' => 'test', 'key' => 'update_after_open_'.uniqid(), 'type' => 'text', 'text' => ['en' => 'Before'],
+    ]);
+    $identity = $translation->group.'|'.$translation->key.'|0|';
+
+    Livewire::test(Update::class, ['currentLocale' => 'en'])
+        ->dispatch('lingua-translation-edit', identity: $identity)
+        ->set('textValue', 'After open')
+        ->call('updateTranslation')
+        ->assertHasNoErrors()
+        ->assertDispatched('translation_updated');
+
+    expect($translation->refresh()->text['en'])->toBe('After open');
 });

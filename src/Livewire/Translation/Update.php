@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rivalex\Lingua\Livewire\Translation;
 
 use Closure;
+use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -29,7 +30,7 @@ final class Update extends Component
     use Modals;
 
     #[Locked]
-    public string $translationIdentity;
+    public string $translationIdentity = '';
 
     #[Locked]
     public string $currentLocale;
@@ -79,11 +80,15 @@ final class Update extends Component
         $isVendor = ($parts[2] ?? '0') === '1';
         $vendor = (($parts[3] ?? '') !== '') ? $parts[3] : null;
 
-        return app(TranslationRepository::class)->find($parts[0], $parts[1], $isVendor, $vendor)
+        $found = $this->translationIdentity === ''
+            ? null
+            : app(TranslationRepository::class)->find($parts[0], $parts[1] ?? '', $isVendor, $vendor);
+
+        return $found
             ?? new TranslationLine(
                 group: $parts[0],
-                key: $parts[1],
-                groupKey: $parts[0].'.'.$parts[1],
+                key: $parts[1] ?? '',
+                groupKey: $parts[0].'.'.($parts[1] ?? ''),
                 type: LinguaType::text,
                 text: [],
                 isVendor: $isVendor,
@@ -189,8 +194,33 @@ final class Update extends Component
     public function mount(): void
     {
         $this->fileMode = linguaIsFileMode();
+
+        if ($this->translationIdentity === '') {
+            // Page-level modal: the line is assigned later by open().
+            $this->modalName = 'translation-update-modal';
+
+            return;
+        }
+
         $this->isVendor = $this->line->isVendor;
         $this->setDefaults();
+    }
+
+    /**
+     * Open the page-level modal on the line named by a row. The identity is checked
+     * before it is assigned and is never taken from the client state.
+     */
+    #[On('lingua-translation-edit')]
+    public function open(string $identity): void
+    {
+        $this->abortUnlessKnown($identity);
+
+        $this->translationIdentity = $identity;
+        $this->setDefaults();
+        $this->isVendor = $this->line->isVendor;
+        $this->resetValidation();
+
+        Flux::modal($this->modalName)->show();
     }
 
     #[On('updateTranslationModal.{translationIdentity}')]
@@ -282,11 +312,11 @@ final class Update extends Component
      * Abort with a 404 when the locale or the translation identity does not exist.
      * The synthetic line built by line() is for rendering only, never for writes.
      */
-    protected function abortUnlessKnown(): void
+    protected function abortUnlessKnown(?string $identity = null): void
     {
         abort_unless(Language::where('code', $this->currentLocale)->exists(), 404);
 
-        $parts = explode('|', $this->translationIdentity, 4);
+        $parts = explode('|', $identity ?? $this->translationIdentity, 4);
         $vendor = (($parts[3] ?? '') !== '') ? $parts[3] : null;
         abort_if(
             app(TranslationRepository::class)->find($parts[0], $parts[1] ?? '', ($parts[2] ?? '0') === '1', $vendor) === null,

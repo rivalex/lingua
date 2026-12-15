@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Rivalex\Lingua\Enums\SelectorMode;
 use Rivalex\Lingua\Models\LinguaSetting;
+use Rivalex\Lingua\Support\RequestMemo;
 
 // ---------------------------------------------------------------------------
 // get() - fallback behaviour
@@ -102,6 +104,45 @@ it('overwrites an existing setting on subsequent set() calls', function (): void
 
     expect(LinguaSetting::get(LinguaSetting::KEY_SHOW_FLAGS))->toBeFalse();
     expect(LinguaSetting::where('key', LinguaSetting::KEY_SHOW_FLAGS)->count())->toBe(1);
+});
+
+// ---------------------------------------------------------------------------
+// Request memo
+// ---------------------------------------------------------------------------
+
+it('runs one settings query for several get() calls', function (): void {
+    LinguaSetting::set('memo.one', 'a');
+    LinguaSetting::set('memo.two', 'b');
+
+    app(RequestMemo::class)->forget('lingua.settings');
+    DB::enableQueryLog();
+
+    LinguaSetting::get('memo.one');
+    LinguaSetting::get('memo.two');
+    LinguaSetting::get('memo.missing', 'x');
+
+    $queries = collect(DB::getQueryLog())->filter(fn (array $q): bool => str_contains($q['query'], 'lingua_settings'));
+    DB::disableQueryLog();
+
+    expect($queries)->toHaveCount(1);
+});
+
+it('returns the new value when set() is followed by get() in the same request', function (): void {
+    LinguaSetting::set('memo.value', 'old');
+    expect(LinguaSetting::get('memo.value'))->toBe('old');
+
+    LinguaSetting::set('memo.value', 'new');
+
+    expect(LinguaSetting::get('memo.value'))->toBe('new');
+});
+
+it('returns the default after the row is deleted through the model', function (): void {
+    LinguaSetting::set('memo.deleted', 'present');
+    expect(LinguaSetting::get('memo.deleted', 'fallback'))->toBe('present');
+
+    LinguaSetting::where('key', 'memo.deleted')->first()->delete();
+
+    expect(LinguaSetting::get('memo.deleted', 'fallback'))->toBe('fallback');
 });
 
 // ---------------------------------------------------------------------------

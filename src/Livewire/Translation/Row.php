@@ -38,16 +38,16 @@ final class Row extends Component
     public string $defaultValue = '';
 
     #[Locked]
-    public string $editModalName;
-
-    #[Locked]
-    public string $deleteModalName;
-
-    #[Locked]
     public string $translationType = '';
 
     #[Locked]
     public bool $fileMode = false;
+
+    /**
+     * The line handed over by the page for this request only. Private, so it is never
+     * sent to the client: later requests re-read the line from the repository.
+     */
+    private ?TranslationLine $mountedLine = null;
 
     /**
      * Re-fetch the TranslationLine from the repository using the stable identity.
@@ -109,18 +109,25 @@ final class Row extends Component
         ];
     }
 
-    public function mount(): void
+    /**
+     * $line is untyped on purpose: on Laravel 12 the container resolves a class-typed mount
+     * parameter that is not passed instead of using its default, and TranslationLine cannot
+     * be built from the container.
+     */
+    public function mount(mixed $line = null): void
     {
+        if ($line instanceof TranslationLine && $line->identity() === $this->translationIdentity) {
+            $this->mountedLine = $line;
+        }
+
         $this->fileMode = linguaIsFileMode();
         $this->setDefaults();
-        $this->editModalName = 'translation-update-modal-'.md5($this->translationIdentity);
-        $this->deleteModalName = 'translation-delete-modal-'.md5($this->translationIdentity);
     }
 
     protected function setDefaults(): void
     {
         unset($this->line);
-        $line = $this->line;
+        $line = $this->mountedLine ?? $this->line;
         $this->value = $line->value($this->currentLocale);
         $rawDefault = $line->value(linguaDefaultLocale());
         // SECURITY: the html preview is rendered with {!! !!} in the view.
@@ -218,7 +225,7 @@ final class Row extends Component
     public function render()
     {
         return view('lingua::translation.row', [
-            'translation' => $this->line,
+            'translation' => $this->mountedLine ?? $this->line,
         ]);
     }
 }

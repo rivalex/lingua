@@ -47,8 +47,6 @@ it('Translation Row locks its server-owned properties', function (string $proper
     ['translationIdentity', 'other|key|0|'],
     ['key', 'other'],
     ['defaultValue', 'x'],
-    ['editModalName', 'x'],
-    ['deleteModalName', 'x'],
     ['translationType', 'html'],
     ['fileMode', true],
 ]);

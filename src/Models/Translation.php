@@ -104,6 +104,8 @@ class Translation extends Model
 
     private const COUNTS_MEMO_KEY = 'lingua.translation-counts';
 
+    private const GROUPS_MEMO_KEY = 'lingua.translation-groups';
+
     /**
      * Collects entries touched during syncToDatabase() for targeted cache invalidation.
      * Each entry: [locale, group, isVendor (bool), vendor (string|null)]
@@ -121,14 +123,13 @@ class Translation extends Model
         parent::boot();
         // Suppress per-row cache forgets during bulk sync; syncToDatabase() forgets each touched key once in its finally block.
         static::saved(function (self $model) {
-            app(RequestMemo::class)->forget(self::COUNTS_MEMO_KEY);
-
             if (! self::$syncing) {
+                self::forgetAggregates();
                 $model->forgetCacheForLocales();
             }
         });
         static::deleted(function (self $model) {
-            app(RequestMemo::class)->forget(self::COUNTS_MEMO_KEY);
+            self::forgetAggregates();
 
             $model->forgetCacheForLocales();
         });
@@ -190,7 +191,17 @@ class Translation extends Model
             return $resolve();
         }
 
-        return self::rememberForeverResilient(CacheKey::forGroup($locale, $group), $resolve);
+        // An empty result is stored only for a known group and an installed locale, so the set of
+        // empty entries is bounded by the database contents. The checks run only on a miss that
+        // resolved to no rows, so a warm entry costs no query. No invalidation change is needed:
+        // a saved row forgets forGroup() for every locale of its text, which removes a stored
+        // empty entry too.
+        return self::rememberForeverResilient(
+            CacheKey::forGroup($locale, $group),
+            $resolve,
+            fn (): bool => ($group === 'single' || in_array($group, self::groupNames(), true))
+                && Language::where('code', $locale)->exists()
+        );
     }
 
     /**
@@ -235,10 +246,14 @@ class Translation extends Model
      * missing-table fallback. The store itself is resolved outside any try block, so an
      * invalid store name stays a loud misconfiguration error.
      *
+     * An empty resolved value is stored (as an empty array) only when $cacheEmpty is true (or a
+     * closure returning true, evaluated only on a miss that resolved to no rows).
+     *
      * @param  Closure(): array<string, mixed>  $resolve
+     * @param  bool|Closure(): bool  $cacheEmpty
      * @return array<string, mixed>
      */
-    private static function rememberForeverResilient(string $key, Closure $resolve): array
+    private static function rememberForeverResilient(string $key, Closure $resolve, bool|Closure $cacheEmpty = false): array
     {
         $store = Cache::store(config('lingua.cache.store'));
         $circuit = app(CacheCircuit::class);
@@ -262,9 +277,12 @@ class Translation extends Model
 
         $value = $resolve();
 
-        // A group that resolves to no rows is not cached: request-derived group names
-        // would otherwise grow the cache forever.
-        if ($value === []) {
+        // A group that resolves to no rows is not cached unless the caller vouches for it:
+        // request-derived group names would otherwise grow the cache forever. A vouched empty
+        // group is stored as an empty array: the store returns null only for a missing key, and
+        // an array keeps the entry readable by any version sharing the store (rolling deploys,
+        // rollbacks), whose return type is array.
+        if ($value === [] && ! ($cacheEmpty instanceof Closure ? $cacheEmpty() : $cacheEmpty)) {
             return $value;
         }
 
@@ -336,6 +354,28 @@ class Translation extends Model
 
         $forget();
         $this->getConnection()->afterCommit($forget);
+    }
+
+    /**
+     * Forget the cached aggregates (per-locale counts and group list) and their request memo.
+     *
+     * Runs now and once more after the surrounding transaction commits, like
+     * forgetCacheForLocales(). A forget stays loud: a failing store propagates.
+     */
+    private static function forgetAggregates(): void
+    {
+        $forget = static function (): void {
+            $memo = app(RequestMemo::class);
+            $memo->forget(self::COUNTS_MEMO_KEY);
+            $memo->forget(self::GROUPS_MEMO_KEY);
+
+            $store = Cache::store(config('lingua.cache.store'));
+            $store->forget(CacheKey::counts());
+            $store->forget(CacheKey::groups());
+        };
+
+        $forget();
+        (new self)->getConnection()->afterCommit($forget);
     }
 
     protected function groupKey(): Attribute
@@ -616,7 +656,7 @@ class Translation extends Model
             });
         } finally {
             self::$syncing = false;
-            app(RequestMemo::class)->forget(self::COUNTS_MEMO_KEY);
+            self::forgetAggregates();
             $store = Cache::store(config('lingua.cache.store'));
             foreach (array_unique(self::$touchedCacheKeys, SORT_REGULAR) as [$locale, $group, $isVendor, $vendor]) {
                 if ($isVendor && $vendor) {
@@ -805,17 +845,36 @@ class Translation extends Model
     public static function translationCounts(): array
     {
         return app(RequestMemo::class)->remember(self::COUNTS_MEMO_KEY, function (): array {
-            $byLocale = [];
-            $total = 0;
+            return self::rememberForeverResilient(CacheKey::counts(), function (): array {
+                $byLocale = [];
+                $total = 0;
 
-            self::select('text')->each(function (self $row) use (&$byLocale, &$total): void {
-                $total++;
-                foreach (array_keys($row->text ?? []) as $locale) {
-                    $byLocale[$locale] = ($byLocale[$locale] ?? 0) + 1;
+                foreach (self::query()->toBase()->select('text')->orderBy('id')->lazy() as $record) {
+                    $total++;
+                    $text = json_decode((string) $record->text, true);
+
+                    foreach (array_keys(is_array($text) ? $text : []) as $locale) {
+                        $byLocale[$locale] = ($byLocale[$locale] ?? 0) + 1;
+                    }
                 }
-            });
 
-            return ['total' => $total, 'byLocale' => $byLocale];
+                return ['total' => $total, 'byLocale' => $byLocale];
+            });
+        });
+    }
+
+    /**
+     * Distinct group names, sorted, cached forever and invalidated by the writes.
+     *
+     * @return list<string>
+     */
+    public static function groupNames(): array
+    {
+        return app(RequestMemo::class)->remember(self::GROUPS_MEMO_KEY, function (): array {
+            return self::rememberForeverResilient(
+                CacheKey::groups(),
+                fn (): array => self::orderBy('group')->groupBy('group')->pluck('group')->all()
+            );
         });
     }
 }

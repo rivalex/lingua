@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use Rivalex\Lingua\Enums\SelectorMode;
+use Rivalex\Lingua\Support\RequestMemo;
 
 /**
  * Model LinguaSetting
@@ -41,6 +42,20 @@ final class LinguaSetting extends Model
 
     /** @var list<string> */
     protected $fillable = ['key', 'value', 'type'];
+
+    /** Request memo key holding every setting row keyed by setting key. */
+    private const string MEMO_KEY = 'lingua.settings';
+
+    /**
+     * Forget the memoized settings whenever a row is written or removed.
+     */
+    protected static function booted(): void
+    {
+        $forget = static fn () => app(RequestMemo::class)->forget(self::MEMO_KEY);
+
+        self::saved($forget);
+        self::deleted($forget);
+    }
 
     // -------------------------------------------------------------------------
     // Known setting keys
@@ -94,10 +109,15 @@ final class LinguaSetting extends Model
     public static function get(string $key, mixed $default = null): mixed
     {
         try {
-            $row = self::where('key', $key)->first();
+            $rows = app(RequestMemo::class)->remember(
+                self::MEMO_KEY,
+                fn () => self::query()->get()->keyBy('key'),
+            );
         } catch (QueryException) {
             return $default;
         }
+
+        $row = $rows->get($key);
 
         if ($row === null) {
             return $default;

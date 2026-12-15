@@ -156,3 +156,61 @@ it('translation EN value still exists after locale-only delete of IT', function 
     $fresh->delete();
     Language::where('code', 'it')->delete();
 });
+
+it('mounts without an identity and renders the empty modal', function () {
+    Livewire::test(Delete::class, ['currentLocale' => linguaDefaultLocale()])
+        ->assertOk()
+        ->assertSet('translationIdentity', '')
+        ->assertSet('modalName', 'translation-delete-modal');
+});
+
+it('opens on `lingua-translation-delete`: sets the identity, resets the control and shows the modal', function () {
+    $translation = makeTranslationWithLocale();
+    $identity = $translation->group.'|'.$translation->key.'|0|';
+
+    Livewire::test(Delete::class, ['currentLocale' => linguaDefaultLocale()])
+        ->set('control', 'LEFTOVER')
+        ->dispatch('lingua-translation-delete', identity: $identity)
+        ->assertSet('translationIdentity', $identity)
+        ->assertSet('control', '')
+        ->assertDispatched('modal-show', name: 'translation-delete-modal');
+
+    $translation->delete();
+});
+
+it('aborts 404 on `lingua-translation-delete` for an unknown identity', function () {
+    Livewire::test(Delete::class, ['currentLocale' => linguaDefaultLocale()])
+        ->dispatch('lingua-translation-delete', identity: 'ghost|missing_key|0|')
+        ->assertNotFound()
+        ->assertSet('translationIdentity', '');
+});
+
+it('protects a vendor line on `lingua-translation-delete` and leaves the identity empty', function () {
+    $vendor = Translation::factory()->vendor('acme')->create([
+        'group' => 'test', 'key' => 'delete_vendor_'.uniqid(), 'type' => 'text', 'text' => ['en' => 'Vendor value'],
+    ]);
+    $identity = $vendor->group.'|'.$vendor->key.'|1|acme';
+
+    Livewire::test(Delete::class, ['currentLocale' => linguaDefaultLocale()])
+        ->dispatch('lingua-translation-delete', identity: $identity)
+        ->assertDispatched('vendor_translation_protected')
+        ->assertNotDispatched('modal-show')
+        ->assertSet('translationIdentity', '');
+
+    expect(Translation::find($vendor->id))->not->toBeNull();
+});
+
+it('deletes the opened line after `lingua-translation-delete`', function () {
+    $translation = makeTranslationWithLocale();
+    $identity = $translation->group.'|'.$translation->key.'|0|';
+    $id = $translation->id;
+
+    $component = Livewire::test(Delete::class, ['currentLocale' => linguaDefaultLocale()])
+        ->dispatch('lingua-translation-delete', identity: $identity);
+    $component
+        ->set('control', $component->get('confirm'))
+        ->call('deleteTranslation')
+        ->assertDispatched('translation_deleted');
+
+    expect(Translation::find($id))->toBeNull();
+});

@@ -2,6 +2,16 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.1.0 - 2026-12-15
+
+### Changed
+
+- **Faster Translations page** - the page reads one page of rows instead of the whole table when no search or
+  "only missing" filter is active. Statistics counts and the group list are cached and refreshed on every write,
+  groups with no rows are cached for installed languages, and settings are read once per request. Rows render one
+  editor, and the page has one edit and one delete dialog. Upgrade note: hosts that published
+  `translation/row.blade.php` or `translations.blade.php` must republish them.
+
 ## 3.0.3 - 2026-12-08
 
 ### Changed

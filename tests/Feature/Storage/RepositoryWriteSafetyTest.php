@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Rivalex\Lingua\Contracts\BaseTranslationSource;
@@ -14,6 +15,7 @@ use Rivalex\Lingua\Storage\FileRepository;
 use Rivalex\Lingua\Support\AtomicFileWriter;
 use Rivalex\Lingua\Support\RequestMemo;
 use Rivalex\Lingua\Support\TranslationFileReader;
+use Rivalex\Lingua\TranslationManager\CacheKey;
 
 it('stores the sanitized values of every locale when a row is switched to html', function (): void {
     $repo = new DatabaseRepository(app(BaseTranslationSource::class));
@@ -73,8 +75,9 @@ it('runs the counts scan once per request however many rows ask for it', functio
     Livewire::test(Row::class, ['languageId' => Language::where('code', 'it')->value('id')]);
     $single = $scans();
 
-    // Start the two-row measurement from a clean memo and an empty log.
+    // Start the two-row measurement from a clean memo, an empty counts cache and an empty log.
     app(RequestMemo::class)->forget('lingua.translation-counts');
+    Cache::store(config('lingua.cache.store'))->forget(CacheKey::counts());
     DB::flushQueryLog();
 
     Livewire::test(Row::class, ['languageId' => Language::where('code', 'it')->value('id')]);

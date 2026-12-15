@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\TranslationManager\CacheKey;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -74,6 +76,26 @@ it('lingua:uninstall drops all three Lingua tables', function (): void {
     expect(Schema::hasTable('languages'))->toBeFalse()
         ->and(Schema::hasTable('language_lines'))->toBeFalse()
         ->and(Schema::hasTable('lingua_settings'))->toBeFalse();
+
+    uc_cleanDir($langDir);
+});
+
+// ── §aggregate cache keys are forgotten ──────────────────────────────────────
+
+it('lingua:uninstall forgets the cached aggregates', function (): void {
+    $langDir = uc_tempDir();
+    config(['lingua.storage.driver' => 'database']);
+    config(['lingua.lang_dir' => $langDir]);
+
+    $store = Cache::store(config('lingua.cache.store'));
+    $store->forever(CacheKey::counts(), ['total' => 1, 'byLocale' => []]);
+    $store->forever(CacheKey::groups(), ['alpha']);
+
+    $this->artisan('lingua:uninstall', ['--force' => true])
+        ->assertSuccessful();
+
+    expect($store->has(CacheKey::counts()))->toBeFalse()
+        ->and($store->has(CacheKey::groups()))->toBeFalse();
 
     uc_cleanDir($langDir);
 });
