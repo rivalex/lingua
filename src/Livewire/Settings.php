@@ -12,6 +12,7 @@ use Livewire\Component;
 use Rivalex\Lingua\Enums\SelectorMode;
 use Rivalex\Lingua\Models\LinguaSetting;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 
 /**
  * Settings component.
@@ -24,6 +25,7 @@ use Rivalex\Lingua\Traits\AuthorizesLingua;
 final class Settings extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
 
     // -------------------------------------------------------------------------
     // Selector

@@ -53,6 +53,21 @@ class Lingua
     }
 
     /**
+     * Resolve the optional per-locale authorization ability.
+     *
+     * The ability receives the language code. A non-empty string config value is the
+     * ability name; null, an empty string, false or any other type disables the check.
+     *
+     * @return string|null The ability name, or null when per-locale authorization is disabled
+     */
+    public static function localeGate(): ?string
+    {
+        $gate = config('lingua.locale_gate', 'manage-lingua-locale');
+
+        return is_string($gate) && $gate !== '' ? $gate : null;
+    }
+
+    /**
      * Get the current application locale.
      *
      * Retrieves the currently active locale code from the Laravel application instance.

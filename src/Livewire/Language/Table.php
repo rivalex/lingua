@@ -14,10 +14,12 @@ use Livewire\WithPagination;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Models\Translation;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 
 final class Table extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
     use WithPagination;
 
     #[Url('search', except: ''), Modelable]

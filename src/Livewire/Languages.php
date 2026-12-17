@@ -15,11 +15,13 @@ use Rivalex\Lingua\Facades\Lingua;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Models\Translation;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 
 #[Title('UI Translation Manager')]
 final class Languages extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
 
     public string $search = '';
 

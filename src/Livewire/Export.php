@@ -9,6 +9,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
 use Rivalex\Lingua\Transfer\Enums\TransferFilter;
 use Rivalex\Lingua\Transfer\Enums\TransferScope;
@@ -54,7 +55,20 @@ final class Export extends Component
     #[Computed]
     public function languages(): Collection
     {
-        return Language::orderBy('sort')->orderBy('name')->get();
+        $authorizer = app(LocaleAuthorizer::class);
+
+        return Language::orderBy('sort')->orderBy('name')->get()
+            ->filter(fn (Language $language): bool => $authorizer->allows($language->code))
+            ->values();
+    }
+
+    /**
+     * Whether the acting user may export every language (native JSON export).
+     */
+    #[Computed]
+    public function canExportAllLocales(): bool
+    {
+        return app(LocaleAuthorizer::class)->allowsAll();
     }
 
     /**
@@ -65,7 +79,22 @@ final class Export extends Component
     #[Computed]
     public function availableFormats(): array
     {
-        return app(FormatRegistry::class)->availableFormats();
+        $formats = app(FormatRegistry::class)->availableFormats();
+
+        // The native JSON scope writes nested values, which only the JSON writer can hold.
+        return $this->scope === TransferScope::jsonNative->value
+            ? array_intersect_key($formats, ['json' => true])
+            : $formats;
+    }
+
+    /**
+     * The native JSON scope has one format: select it when the scope changes to it.
+     */
+    public function updatedScope(): void
+    {
+        if ($this->scope === TransferScope::jsonNative->value) {
+            $this->format = 'json';
+        }
     }
 
     /**
@@ -104,8 +133,7 @@ final class Export extends Component
         }
 
         // Validate format
-        $availableFormats = app(FormatRegistry::class)->availableFormats();
-        if (! array_key_exists($this->format, $availableFormats)) {
+        if (! array_key_exists($this->format, $this->availableFormats())) {
             $this->errorMessage = 'Invalid or unavailable format selected.';
 
             return;

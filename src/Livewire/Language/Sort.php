@@ -12,10 +12,12 @@ use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 
 final class Sort extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
 
     #[Renderless, Async]
     public function updateLanguageOrder(int $item, mixed $position): void

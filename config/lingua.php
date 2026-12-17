@@ -81,6 +81,26 @@ return [
     'gate' => env('LINGUA_GATE', 'manage-lingua'),
 
     /*
+     * Optional per-locale authorization ability.
+     *
+     * The ability receives the language code, for example:
+     * Gate::define('manage-lingua-locale', fn (User $user, string $locale) => ...)
+     *
+     * Until the host defines it, every language is allowed. It adds to the 'gate'
+     * above, it never replaces it: a user still needs 'gate' to reach Lingua at all.
+     *
+     * Changes to a key's identity or type, and new keys, need the ability on the
+     * default language. The Languages and Settings pages need it on every installed
+     * language.
+     *
+     * Use another ability name through LINGUA_LOCALE_GATE. Set null, an empty string
+     * or false to disable the per-locale check.
+     *
+     * Default: 'manage-lingua-locale'.
+     */
+    'locale_gate' => env('LINGUA_LOCALE_GATE', 'manage-lingua-locale'),
+
+    /*
      * Specifies the prefix for the lingua routes.
      * By default, the routes will be prefixed with 'lingua'.
      * You can change this value to customize the route prefix for lingua.

@@ -11,7 +11,9 @@ use Livewire\Attributes\Validate;
 use Livewire\Component;
 use Rivalex\Lingua\Facades\Lingua;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 use Rivalex\Lingua\Traits\Modals;
 
 /**
@@ -25,6 +27,7 @@ use Rivalex\Lingua\Traits\Modals;
 final class Create extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
     use Modals;
 
     /**
@@ -113,6 +116,8 @@ final class Create extends Component
     public function addNewLanguage(): void
     {
         $this->validate();
+        // A regional code ('de_DE') is stored under its resolved code ('de'): authorize the code that is stored.
+        app(LocaleAuthorizer::class)->authorize(Lingua::info($this->language)?->code ?? $this->language);
         try {
             Lingua::addLanguage(locale: $this->language);
             $this->dispatch('refreshLanguages');

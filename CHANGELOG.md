@@ -2,6 +2,25 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.2.0 - 2026-12-17
+
+### Added
+
+- **Per-language access** - an optional second ability, `manage-lingua-locale` (name set by `LINGUA_LOCALE_GATE`),
+  limits a user to some languages. It receives the language code and adds to the main gate. Writes are checked on the
+  language they change; new keys, renames and type changes need the default language; the Languages and Settings pages
+  and the native JSON export need every installed language. It is optional and backward compatible: nothing changes
+  until the host defines the ability. Upgrade note: hosts that published `translations.blade.php`, `export.blade.php`,
+  `components/nav.blade.php` or `statistics/partials/_missing.blade.php` must republish them to hide the options a
+  restricted user cannot use.
+
+### Fixed
+
+- **Multi-locale export columns** - a line without a value for an installed language no longer shifts the following
+  cells of the CSV, XLSX and ODS exports.
+- **Native JSON export format** - the native JSON scope offers only the JSON format, and the download route answers 422
+  instead of a server error when another format is requested.
+
 ## 3.1.0 - 2026-12-15
 
 ### Changed

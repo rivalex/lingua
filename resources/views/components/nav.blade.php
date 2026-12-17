@@ -33,6 +33,13 @@
             'label' => __('lingua::lingua.transfer.nav.settings'),
         ],
     ];
+
+    if (! app(\Rivalex\Lingua\Support\LocaleAuthorizer::class)->allowsAll()) {
+        $navItems = array_values(array_filter(
+            $navItems,
+            fn (array $item): bool => ! in_array($item['route'], ['lingua.languages', 'lingua.settings'], true),
+        ));
+    }
 @endphp
 
 <div class="flex flex-wrap items-center gap-2 text-sm">

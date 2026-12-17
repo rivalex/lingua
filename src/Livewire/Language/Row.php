@@ -8,10 +8,12 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 
 final class Row extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
 
     public Language $language;
 

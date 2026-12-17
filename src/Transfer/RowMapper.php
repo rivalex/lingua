@@ -24,7 +24,8 @@ final class RowMapper
      * Returns null when the onlyMissing filter applies and the target locale
      * already has a non-empty value.
      *
-     * @param  array<int, string>  $allLocaleCodes  All installed locale codes (multiLocale scope).
+     * @param  list<string>|null  $locales  Locale codes of the multiLocale row: one cell per code, in this order.
+     *                                      Null keeps the codes of the line's own text (direct callers only).
      * @return array<string, string>|null
      */
     public function lineToRow(
@@ -34,6 +35,7 @@ final class RowMapper
         ?string $targetLocale,
         TransferFilter $filter,
         string $defaultLocaleCode,
+        ?array $locales = null,
     ): ?array {
         // Apply only-missing filter for bilingual/multiLocale
         if ($filter === TransferFilter::onlyMissing && $scope !== TransferScope::jsonNative) {
@@ -65,7 +67,7 @@ final class RowMapper
                 TransferSchema::targetHeader($targetLocale ?? $defaultLocale) => $line->value($targetLocale ?? $defaultLocale),
                 TransferSchema::VENDOR => $vendorValue,
             ],
-            TransferScope::multiLocale => $this->buildMultiLocaleRow($line, $rawKey, $vendorValue, $filter),
+            TransferScope::multiLocale => $this->buildMultiLocaleRow($line, $rawKey, $vendorValue, $filter, $locales),
             TransferScope::jsonNative => $this->buildJsonNativeRow($line),
         };
     }
@@ -203,8 +205,13 @@ final class RowMapper
     }
 
     /**
-     * Build a multiLocale row - all locale columns present.
+     * Build a multiLocale row - one column per locale of the list.
      *
+     * The writers write cells by position, so the row must have exactly the header's
+     * columns in the header's order: a missing value is an empty cell and a locale
+     * outside the list is never written.
+     *
+     * @param  list<string>|null  $locales
      * @return array<string, string>
      */
     private function buildMultiLocaleRow(
@@ -212,14 +219,15 @@ final class RowMapper
         string $rawKey,
         string $vendorValue,
         TransferFilter $filter,
+        ?array $locales,
     ): array {
         $row = [
             TransferSchema::KEY => $rawKey,
             TransferSchema::TYPE => $line->type->value,
         ];
 
-        foreach ($line->text as $locale => $value) {
-            $row[TransferSchema::targetHeader($locale)] = $value;
+        foreach ($locales ?? array_keys($line->text) as $locale) {
+            $row[TransferSchema::targetHeader((string) $locale)] = $line->value((string) $locale);
         }
 
         $row[TransferSchema::VENDOR] = $vendorValue;

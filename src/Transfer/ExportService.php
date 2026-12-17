@@ -101,6 +101,7 @@ final class ExportService
                 targetLocale: $targetLocale,
                 filter: $filter,
                 defaultLocaleCode: $defaultLocale,
+                locales: $allLocaleCodes,
             );
 
             if ($row !== null) {

@@ -168,6 +168,37 @@ Gate::define('manage-lingua', fn (User $user) => $user->is_admin);
   middleware set in `lingua.middleware` (for example `role:admin`) runs on the initial page load only, so put the access
   rule in the gate.
 
+#### Per-language access
+
+Optionally, limit a user to some languages. Define a second ability named by `config('lingua.locale_gate')`, which
+defaults to `manage-lingua-locale`. It receives the user and the language code, and it adds to the main gate: a user
+still needs `manage-lingua` to reach Lingua at all.
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+
+Gate::define('manage-lingua-locale', fn (User $user, string $locale) => in_array($locale, $user->locales ?? [], true));
+```
+
+Here `$user->locales` is an attribute of your own user model, for example `['it', 'fr']`.
+
+- **Nothing changes until you define the ability**: while it is not defined, every language is allowed.
+- **Writes are checked on the language they change**: editing, clearing or importing a translation needs the ability
+  on that language.
+- **New keys, renames and type changes need the default language**: they change the default language entry, so the
+  ability must allow the default language.
+- **Languages and Settings need every language**: those pages are available only to a user allowed on every installed
+  language. Adding a language also needs the new code.
+- **Exports follow the same rule**: the native JSON export needs every language, so a restricted user cannot run it. A
+  bilingual export to a language the user is not allowed on answers 403, and the multi-locale export contains only the
+  allowed languages plus the default language column. The language list of the Translations page and the import and
+  export lists offer only the allowed languages, and opening the translations page of another language answers 403.
+- **Reads are not restricted**: the ability protects writes and keeps the offered choices consistent; it is not a
+  confidentiality boundary. The default language is always shown, as the reference of every row and as the source
+  column of every export, even to a user not allowed on it, and Statistics shows the coverage of every language.
+- **Another ability name**: set `LINGUA_LOCALE_GATE`. Set an empty value to disable the per-language check.
+
 ### 4. Access the UI
 
 | Page         | URL                                           | Route name            |
@@ -207,6 +238,10 @@ return [
     // Authorization gate, deny by default. 'can:{gate}' is added to admin routes and
     // every admin component checks it. Empty string = authentication only.
     'gate' => env('LINGUA_GATE', 'manage-lingua'),
+
+    // Optional per-language ability, receives the language code. Until the host defines it,
+    // every language is allowed. Empty string or null = disabled. See "Per-language access".
+    'locale_gate' => env('LINGUA_LOCALE_GATE', 'manage-lingua-locale'),
 
     // URL prefix for Lingua's management pages
     'routes_prefix' => 'lingua',
@@ -317,6 +352,7 @@ return [
 |-----------------------------|------------------------------|-------------------------------------------|
 | `LINGUA_STORAGE_DRIVER`     | `database`                   | Storage driver: `database` or `file`      |
 | `LINGUA_GATE`               | `manage-lingua`              | Laravel Gate name for admin authorization |
+| `LINGUA_LOCALE_GATE`        | `manage-lingua-locale`       | Optional per-language ability name        |
 | `LINGUA_CACHE_STORE`        | `null`                       | Cache store (null = app default)          |
 | `LINGUA_CACHE_PREFIX`       | `lingua.trans`               | Cache key prefix                          |
 | `LINGUA_SUPPRESS_PRO_NUDGE` | `false`                      | Hide the Lingua Pro upgrade prompt        |

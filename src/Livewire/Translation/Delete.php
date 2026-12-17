@@ -14,6 +14,7 @@ use Livewire\Component;
 use Rivalex\Lingua\Contracts\TranslationRepository;
 use Rivalex\Lingua\Enums\LinguaType;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Support\TranslationLine;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
 use Rivalex\Lingua\Traits\ModalsConfirm;
@@ -97,6 +98,7 @@ final class Delete extends Component
         $vendor = (($parts[3] ?? '') !== '') ? $parts[3] : null;
         $line = app(TranslationRepository::class)->find($parts[0], $parts[1] ?? '', ($parts[2] ?? '0') === '1', $vendor);
         abort_if($line === null, 404);
+        app(LocaleAuthorizer::class)->authorize($this->currentLocale);
 
         $this->reset('control');
         $this->resetValidation();
@@ -123,6 +125,7 @@ final class Delete extends Component
             app(TranslationRepository::class)->find($parts[0], $parts[1] ?? '', ($parts[2] ?? '0') === '1', $vendor) === null,
             404,
         );
+        app(LocaleAuthorizer::class)->authorize($this->currentLocale);
 
         $isDefaultLocale = $this->currentLocale === linguaDefaultLocale();
 

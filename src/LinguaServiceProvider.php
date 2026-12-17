@@ -32,6 +32,7 @@ use Rivalex\Lingua\Services\ExtensionRegistry;
 use Rivalex\Lingua\Storage\FileRepository;
 use Rivalex\Lingua\Support\AtomicFileWriter;
 use Rivalex\Lingua\Support\CacheCircuit;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Support\MigrationPublisher;
 use Rivalex\Lingua\Support\RequestMemo;
 use Rivalex\Lingua\Support\TableProbe;
@@ -74,6 +75,7 @@ class LinguaServiceProvider extends ServiceProvider
         $this->app->scoped(TableProbe::class);
 
         $this->app->scoped(RequestMemo::class);
+        $this->app->scoped(LocaleAuthorizer::class);
 
         $this->app->bind(AtomicFileWriter::class);
 

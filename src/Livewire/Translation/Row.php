@@ -14,6 +14,7 @@ use Rivalex\Lingua\Contracts\TranslationRepository;
 use Rivalex\Lingua\Enums\LinguaType;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Support\HtmlSanitizer;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Support\TranslationLine;
 use Rivalex\Lingua\Support\TranslationValuePolicy;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
@@ -181,6 +182,9 @@ final class Row extends Component
     /**
      * Abort with a 404 when the locale or the translation identity does not exist.
      * The synthetic line built by line() is for rendering only, never for writes.
+     * Every write path goes through it, so the per-locale check on the language also
+     * covers replayed snapshots; identity and type change only on the default language,
+     * so they need the ability on it.
      */
     protected function abortUnlessKnown(): void
     {
@@ -192,6 +196,8 @@ final class Row extends Component
             app(TranslationRepository::class)->find($parts[0], $parts[1] ?? '', ($parts[2] ?? '0') === '1', $vendor) === null,
             404,
         );
+
+        app(LocaleAuthorizer::class)->authorize($this->currentLocale);
     }
 
     public function placeholder()

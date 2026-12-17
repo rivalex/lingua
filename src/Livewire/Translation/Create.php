@@ -14,6 +14,7 @@ use Livewire\Attributes\Validate;
 use Livewire\Component;
 use Rivalex\Lingua\Contracts\TranslationRepository;
 use Rivalex\Lingua\Enums\LinguaType;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Support\TranslationIdentityRules;
 use Rivalex\Lingua\Support\TranslationValuePolicy;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
@@ -143,6 +144,8 @@ final class Create extends Component
 
     public function addNewTranslation(): void
     {
+        app(LocaleAuthorizer::class)->authorize(linguaDefaultLocale());
+
         $this->validate();
         try {
             $translationValue = $this->fileMode

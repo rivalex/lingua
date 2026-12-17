@@ -14,6 +14,7 @@ use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
 use Rivalex\Lingua\Transfer\Format\FormatRegistry;
 use Rivalex\Lingua\Transfer\ImportCommitService;
@@ -86,7 +87,11 @@ final class Import extends Component
     #[Computed]
     public function languages(): Collection
     {
-        return Language::orderBy('sort')->orderBy('name')->get();
+        $authorizer = app(LocaleAuthorizer::class);
+
+        return Language::orderBy('sort')->orderBy('name')->get()
+            ->filter(fn (Language $language): bool => $authorizer->allows($language->code))
+            ->values();
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
@@ -118,10 +123,11 @@ final class Import extends Component
         }
 
         abort_unless(
-            $this->languages()->pluck('code')->contains($this->targetLocale),
+            Language::where('code', $this->targetLocale)->exists(),
             422,
             'Unknown target locale.'
         );
+        app(LocaleAuthorizer::class)->authorize($this->targetLocale);
 
         $format = $this->detectFormat();
         if ($format === null) {
@@ -136,6 +142,7 @@ final class Import extends Component
                 format: $format,
                 targetLocale: $this->targetLocale,
                 vendorUpdateEnabled: $this->vendorUpdateEnabled,
+                allowKeyCreation: app(LocaleAuthorizer::class)->allows(linguaDefaultLocale()),
             );
 
             $this->createCount = $diff->createCount;
@@ -177,10 +184,11 @@ final class Import extends Component
         }
 
         abort_unless(
-            $this->languages()->pluck('code')->contains($this->targetLocale),
+            Language::where('code', $this->targetLocale)->exists(),
             422,
             'Unknown target locale.'
         );
+        app(LocaleAuthorizer::class)->authorize($this->targetLocale);
 
         $format = $this->detectFormat();
         if ($format === null) {
@@ -195,6 +203,7 @@ final class Import extends Component
                 format: $format,
                 targetLocale: $this->targetLocale,
                 vendorUpdateEnabled: $this->vendorUpdateEnabled,
+                allowKeyCreation: app(LocaleAuthorizer::class)->allows(linguaDefaultLocale()),
             );
 
             $created = $diff->createCount;

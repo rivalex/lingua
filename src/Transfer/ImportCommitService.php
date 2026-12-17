@@ -42,14 +42,15 @@ final class ImportCommitService
         string $format,
         string $targetLocale,
         bool $vendorUpdateEnabled,
+        bool $allowKeyCreation = true,
     ): ImportDiff {
         // Derive the diff BEFORE writing so returned counts match what was applied.
-        $diff = $this->diffService->diff($filePath, $format, $targetLocale, $vendorUpdateEnabled);
+        $diff = $this->diffService->diff($filePath, $format, $targetLocale, $vendorUpdateEnabled, $allowKeyCreation);
 
         $existenceIndex = $this->diffService->buildExistenceIndex();
 
-        $this->withTransaction(function () use ($filePath, $format, $targetLocale, $vendorUpdateEnabled, $existenceIndex): void {
-            $this->applyRows($filePath, $format, $targetLocale, $vendorUpdateEnabled, $existenceIndex);
+        $this->withTransaction(function () use ($filePath, $format, $targetLocale, $vendorUpdateEnabled, $existenceIndex, $allowKeyCreation): void {
+            $this->applyRows($filePath, $format, $targetLocale, $vendorUpdateEnabled, $existenceIndex, $allowKeyCreation);
         });
 
         return $diff;
@@ -66,6 +67,7 @@ final class ImportCommitService
         string $targetLocale,
         bool $vendorUpdateEnabled,
         array $existenceIndex,
+        bool $allowKeyCreation = true,
     ): void {
         $reader = $this->registry->reader($format);
         $headers = null;
@@ -142,10 +144,18 @@ final class ImportCommitService
             $indexKey = $this->diffService->parsedIndexKey($parsed);
             $line = $existenceIndex[$indexKey] ?? null;
 
+            if ($line === null && ! $allowKeyCreation) {
+                continue;
+            }
+
             if ($line !== null) {
                 // Update existing: apply type override per plan §8
                 $updates[] = ['line' => $line, 'locale' => $targetLocale, 'value' => $parsed->targetValue];
-                $typeOverrides[] = ['line' => $line, 'parsed' => $parsed];
+
+                // Changing a type changes the default language entry: only with access to it.
+                if ($allowKeyCreation) {
+                    $typeOverrides[] = ['line' => $line, 'parsed' => $parsed];
+                }
             } else {
                 // Create new key
                 $type = LinguaType::tryFrom($parsed->typeRaw ?? '') ?? LinguaType::text;

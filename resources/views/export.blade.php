@@ -23,11 +23,13 @@
                     :label="__('lingua::lingua.transfer.export.scope.multi_locale')"
                     :description="__('lingua::lingua.transfer.export.scope.multi_locale_desc')"
                 />
-                <flux:radio
-                    value="json_native"
-                    :label="__('lingua::lingua.transfer.export.scope.json_native')"
-                    :description="__('lingua::lingua.transfer.export.scope.json_native_desc')"
-                />
+                @if ($this->canExportAllLocales)
+                    <flux:radio
+                        value="json_native"
+                        :label="__('lingua::lingua.transfer.export.scope.json_native')"
+                        :description="__('lingua::lingua.transfer.export.scope.json_native_desc')"
+                    />
+                @endif
             </flux:radio.group>
         </x-lingua::card.row>
 

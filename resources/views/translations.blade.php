@@ -104,7 +104,9 @@
                 </div>
                 @endif
                 <div class="ml-auto shrink-0">
-                    <livewire:lingua::translation.create :key="'newTranslation'" :$group/>
+                    @if ($this->canCreateKeys)
+                        <livewire:lingua::translation.create :key="'newTranslation'" :$group/>
+                    @endif
                     {{-- lingua extension hook: translation.actions --}}
                     @foreach ($linguaExtensions->renderable($linguaExtensions->allTranslationActionComponents()) as $cls)
                         <livewire:dynamic-component :component="$cls" :key="'ext_action_'.$cls"/>

@@ -9,11 +9,13 @@ use Illuminate\Support\Str;
 use Livewire\Component;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 use Rivalex\Lingua\Traits\ModalsConfirm;
 
 final class SetDefault extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
     use ModalsConfirm;
 
     public Language $language;

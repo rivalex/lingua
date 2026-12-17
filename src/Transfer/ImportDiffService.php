@@ -33,6 +33,7 @@ final class ImportDiffService
         string $format,
         string $targetLocale,
         bool $vendorUpdateEnabled,
+        bool $allowKeyCreation = true,
     ): ImportDiff {
         $diff = new ImportDiff;
         $diff->vendorUpdateEnabled = $vendorUpdateEnabled;
@@ -130,6 +131,12 @@ final class ImportDiffService
                 $diff->updateCount++;
                 $diff->addChange($parsed->rawKey, 'update');
             } else {
+                if (! $allowKeyCreation) {
+                    $diff->addSkip($parsed->rawKey, 'new key (creating keys needs access to the default language)');
+
+                    continue;
+                }
+
                 $diff->createCount++;
                 $diff->addChange($parsed->rawKey, 'create');
                 $created[$parsed->group ?? ''][] = $parsed->key ?? '';

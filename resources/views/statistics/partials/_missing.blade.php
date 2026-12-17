@@ -36,7 +36,7 @@
                                     parameter (#[Url(as: 'q')] in the Translations component).
                                     Passing group_key narrows the search to this specific translation.
                                 --}}
-                                @if(config('lingua.links.translations.enabled', true))
+                                @if(config('lingua.links.translations.enabled', true) && app(\Rivalex\Lingua\Support\LocaleAuthorizer::class)->allows($language->code))
                                     @if(config('lingua.navigate', false))
                                     <a
                                         href="{{ route(config('lingua.links.translations.route', 'lingua.translations'), ['locale' => $language->code, 'q' => $missing['group_key']]) }}"

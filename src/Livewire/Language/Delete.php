@@ -11,6 +11,7 @@ use Livewire\Component;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Support\LanguageRemover;
 use Rivalex\Lingua\Traits\AuthorizesLingua;
+use Rivalex\Lingua\Traits\AuthorizesLinguaAdministration;
 use Rivalex\Lingua\Traits\ModalsConfirm;
 
 /**
@@ -26,6 +27,7 @@ use Rivalex\Lingua\Traits\ModalsConfirm;
 final class Delete extends Component
 {
     use AuthorizesLingua;
+    use AuthorizesLinguaAdministration;
     use ModalsConfirm;
 
     /**
