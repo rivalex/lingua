@@ -100,6 +100,25 @@ it('lingua:uninstall forgets the cached aggregates', function (): void {
     uc_cleanDir($langDir);
 });
 
+// ── §installed locales entry is forgotten ────────────────────────────────────
+
+it('lingua:uninstall forgets the cached installed locales', function (): void {
+    $langDir = uc_tempDir();
+    config(['lingua.storage.driver' => 'database']);
+    config(['lingua.lang_dir' => $langDir]);
+
+    $store = Cache::store(config('lingua.cache.store'));
+    $key = config('lingua.cache.prefix', 'lingua.trans').'.languages';
+    $store->forever($key, [['code' => 'en', 'regional' => 'en_US', 'type' => 'Latn', 'name' => 'English', 'native' => 'English', 'direction' => 'ltr', 'is_default' => true]]);
+
+    $this->artisan('lingua:uninstall', ['--force' => true])
+        ->assertSuccessful();
+
+    expect($store->has($key))->toBeFalse();
+
+    uc_cleanDir($langDir);
+});
+
 // ── §file mode: no language_lines export attempted ───────────────────────────
 
 it('lingua:uninstall in file mode does not attempt to export from language_lines', function (): void {

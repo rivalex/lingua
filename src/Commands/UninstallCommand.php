@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Rivalex\Lingua\Models\Translation;
+use Rivalex\Lingua\Support\InstalledLocales;
 use Rivalex\Lingua\Support\MigrationPublisher;
 use Rivalex\Lingua\TranslationManager\CacheKey;
 
@@ -111,6 +112,7 @@ final class UninstallCommand extends Command
         $store = Cache::store(config('lingua.cache.store'));
         $store->forget(CacheKey::counts());
         $store->forget(CacheKey::groups());
+        app(InstalledLocales::class)->forget();
 
         $this->info('Database tables dropped.');
     }

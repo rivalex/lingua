@@ -1,5 +1,17 @@
 # Upgrade Guide
 
+## Upgrading to v3.3
+
+No action is needed if your application does not use localized routes: `Route::lingua()` is opt-in.
+
+### The installed language list is cached
+
+Lingua now keeps the list of installed languages in its cache store (`lingua.cache.store`, key
+`<lingua.cache.prefix>.languages`) instead of querying it on every call. The entry is rebuilt on its own and forgotten
+when a language is created, changed or deleted through Lingua. If you change the `languages` table by other means (raw
+SQL, a seeder that bypasses the model), clear the entry with `php artisan cache:clear` (add the store name when
+`lingua.cache.store` names another store).
+
 ## Upgrading to v3.0
 
 Versions before 3.0.0 are no longer installable from Packagist, so a `composer.lock` pinning one of them must be

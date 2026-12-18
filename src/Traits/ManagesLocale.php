@@ -11,6 +11,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Rivalex\Lingua\Facades\Lingua;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Routing\LocalizedRequest;
+use Rivalex\Lingua\Support\InstalledLocales;
 
 /**
  * Provides shared locale state and switching logic for Livewire selector components.
@@ -79,8 +81,24 @@ trait ManagesLocale
             return;
         }
 
-        // A regional code (for example it_IT) is stored as its language code.
-        $locale = Language::query()->where('code', $locale)->orWhere('regional', $locale)->value('code') ?? $locale;
+        // A regional code (it_IT) or another letter case (IT) is stored as the installed language code.
+        $locale = app(InstalledLocales::class)->info($locale)?->code
+            ?? Language::query()->where('code', $locale)->orWhere('regional', $locale)->value('code')
+            ?? $locale;
+
+        Session::put(config('lingua.session_variable'), $locale);
+        app()->setLocale($locale);
+
+        $url = $this->currentUrl;
+
+        // On a localized page the target is the same page in the new locale (translated slug and
+        // query string kept). Only its path and query are used, so the host is always the current one.
+        if (app(LocalizedRequest::class)->isLocalized()) {
+            $target = parse_url(Lingua::localizedUrl($locale));
+            $url = is_array($target)
+                ? ($target['path'] ?? '/').(isset($target['query']) && $target['query'] !== '' ? '?'.$target['query'] : '')
+                : '/';
+        }
 
         // Guard against open redirect.
         // currentUrl is a relative request URI captured at mount time; it always
@@ -89,7 +107,6 @@ trait ManagesLocale
         //   - Must start with exactly one '/' (not '//' = protocol-relative,
         //     not '/\' = backslash-relative, both used for open-redirect tricks).
         //   - Must not contain a scheme (any 'word:' prefix signals an absolute URL).
-        $url = $this->currentUrl;
         //   - Must not contain a control character or a backslash anywhere (browsers
         //     strip tabs and newlines inside a URL, so '/\t/evil.example' becomes '//evil.example').
         //   - Must not parse to a URL with a host or a scheme.
@@ -102,8 +119,6 @@ trait ManagesLocale
             $url = '/';
         }
 
-        Session::put(config('lingua.session_variable'), $locale);
-        app()->setLocale($locale);
         $this->redirect(url: $url, navigate: (bool) config('lingua.navigate', false));
     }
 }

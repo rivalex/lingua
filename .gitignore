@@ -219,3 +219,4 @@ auth.json
 /tests/tmp/lang/en.json
 /tests/tmp/lang/.lingua-managed.json
 /tests/tmp/parallel/
+__pycache__/

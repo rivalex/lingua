@@ -105,6 +105,13 @@ use Rivalex\Lingua\Models\Language;
  * @method static Language|null get(?string $locale = null) Language model for the given locale code, or null
  * @method static Language|null getDefault() The Language model marked as default, or null
  * @method static Language|null getFallback() The Language model for the application fallback locale, or null
+ * @method static string transRoute(string $key) The default locale's slug of a translated route; inside Route::lingua() the route also answers under each locale's own slug
+ * @method static string localizedUrl(?string $locale = null, ?string $url = null) The current page (or the given internal URL) in another locale; keeps parameters and query string, translates slugs
+ * @method static string nonLocalizedUrl(?string $url = null) The current page (or the given internal URL) without the locale segment, default slug, query string kept
+ * @method static array supportedLocales() Installed locales as LocaleInfo objects keyed by code, ordered by sort
+ * @method static array localesOrder() Installed locale codes ordered by sort
+ * @method static string currentLocale() The locale of the current request
+ * @method static string currentDirection() Text direction of the current locale - 'ltr' or 'rtl'; defaults to 'ltr'
  * @method static bool hasLocale(string $locale) True if a Language record exists for the given code or regional value
  * @method static void setDefaultLocale(string $locale) Mark the given locale as the system default
  * @method static Collection languagesWithStatistics() All Language models enriched with translation statistics

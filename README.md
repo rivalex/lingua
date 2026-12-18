@@ -934,6 +934,192 @@ Override the **currently selected** language with the `$current` slot (falls thr
 
 ---
 
+## 🔗 Localized routes
+
+Lingua can put the locale in the URL (`/it/about`, `/en/about`) from the same list of installed languages the admin UI
+manages. It is opt-in: an application that never calls `Route::lingua()` sees no change.
+
+### Declaring routes
+
+Wrap the routes in `Route::lingua()`, with a callback or a routes file:
+
+```php
+use Illuminate\Support\Facades\Route;
+
+Route::lingua(function () {
+    Route::get('/about', AboutController::class)->name('about');
+    Route::get('/courses/{course}', CourseController::class)->name('courses.show');
+});
+```
+
+The first argument can be an array of group attributes, like `Route::group()`:
+
+```php
+Route::lingua(['middleware' => 'auth', 'prefix' => 'shop'], function () {
+    Route::get('/cart', CartController::class)->name('cart');
+});
+```
+
+Call `Route::lingua()` at the top level of a routes file (the default `web` group around `routes/web.php` is fine). To
+add a URL prefix or a name prefix, put it in the attributes array as above, not in an outer `Route::prefix()` or
+`Route::name()` group: inside an outer group with a prefix or a name prefix `Route::lingua()` throws an
+`InvalidArgumentException`. An outer group with middleware only is fine.
+
+Every route declared inside is registered twice:
+
+- a **localized variant** under a `{locale}` prefix (`/it/about`). It keeps the name you gave it, so on a localized
+  page `route('about')` returns the URL in the current locale (see "Things to know" for other contexts);
+- an **unprefixed variant** (`/about`) with an internal name.
+
+`{locale}` is limited to the codes of the bundled locale dataset, so it never swallows other first segments such as
+`lingua` or `api`. Whether a code is installed is decided on each request: `/de/about` answers 404 when German is not an
+installed language, and a language added from the Lingua UI works at once, also with a route cache. The segment is the
+language code as stored: a regional code such as `it_IT` is not accepted in the URL.
+
+### Options
+
+```php
+// config/lingua.php
+'routes' => [
+    'localized' => [
+        'hide_default_locale' => false,
+        'accept_language' => true,
+    ],
+],
+```
+
+| Option                | Default | Effect                                                                                                    |
+|-----------------------|---------|-----------------------------------------------------------------------------------------------------------|
+| `hide_default_locale` | `false` | Serve the default locale without a prefix. `/about` serves it, and `/en/about` (default `en`) redirects (301) to `/about`. |
+| `accept_language`     | `true`  | Let the browser `Accept-Language` header choose the locale of the unprefixed redirect.                    |
+
+On a GET or HEAD request to an unprefixed URL (and with `hide_default_locale` off), Lingua redirects (302) to the
+localized URL, straight to the translated slug when the locale has one. The path, the parameters and the query string
+are kept. The redirect carries `Vary: Accept-Language, Cookie`. The locale is the first of:
+
+1. the locale stored in the session (`lingua.session_variable`), when that language is installed;
+2. the browser `Accept-Language` header, when `accept_language` is on: an installed code or regional code first, then
+   the language part (`it-CH` gives `it`);
+3. the default locale.
+
+Any other method (POST, PUT, DELETE...) is served on the unprefixed URL in that same locale, without a redirect.
+Routes declared outside `Route::lingua()` are never redirected. The URL always wins over the session: on a localized
+page the active locale is the one in the URL, and the session is updated to match.
+
+### Livewire
+
+No extra setup. Livewire's update route is not prefixed and `LinguaMiddleware` stays in the `web` group. Livewire
+restores the page's locale on every update by itself; Lingua runs the page's localization again on the update, so the
+URL helpers below and `route()` without a `locale` work inside it. An update never writes the session: a component
+polling in a tab left on `/it/...` does not undo a language chosen in another tab.
+
+The language selectors redirect to the same page in the new locale (with its translated slug) when they are used on a
+localized page.
+
+### Translated slugs
+
+Use `Lingua::transRoute()` as the URI of a route to translate the slug. The key is an ordinary translation (for
+example group `routes`, key `courses`), edited on the Translations page:
+
+```php
+use Rivalex\Lingua\Facades\Lingua;
+
+Route::lingua(function () {
+    Route::get(Lingua::transRoute('routes.courses'), CoursesController::class)->name('courses');
+});
+```
+
+With `routes.courses` translated as `courses` (English, the default) and `corsi` (Italian), the page answers
+`/en/courses` and `/it/corsi`, and `route('courses')` returns the slug of the current locale. A locale with no slug of
+its own uses the default locale's slug. `transRoute()` returns the key itself when the default locale has no
+translation. Slugs are fixed when routes are registered; a translation that uses other `{parameter}` names than the
+default slug is skipped, and the default slug serves that locale. A request on the default slug of a locale that has its
+own slug is redirected (301) to the translated URL.
+
+### URL helpers
+
+| Method                                            | Returns                                                                |
+|---------------------------------------------------|------------------------------------------------------------------------|
+| `Lingua::localizedUrl(?string $locale, ?string $url)` | The current page (or the internal `$url`) in another locale.          |
+| `Lingua::nonLocalizedUrl(?string $url)`           | The unprefixed URL of the current page (or of `$url`).                 |
+| `Lingua::supportedLocales()`                      | Installed locales keyed by code, ordered, with name, native and direction. |
+| `Lingua::localesOrder()`                          | The installed codes, ordered.                                          |
+| `Lingua::currentLocale()`                         | The locale of the request.                                             |
+| `Lingua::currentDirection()`                      | `ltr` or `rtl` (`ltr` when the locale is not installed).               |
+
+`localizedUrl()` and `nonLocalizedUrl()` keep the route parameters and the query string and return an absolute URL.
+`localizedUrl()` uses the slug of the target locale, `nonLocalizedUrl()` the default slug. Details:
+
+- an unknown locale falls back to the current one, and a regional code (`it_IT`) resolves to its language code;
+- outside a localized page, they return the current URL;
+- a URL that matches no localized route is returned unchanged;
+- a URL that is not internal (another host, another scheme, no leading slash) returns the application root, never a
+  rewritten external URL.
+
+```blade
+@foreach (Lingua::supportedLocales() as $code => $locale)
+    <a href="{{ Lingua::localizedUrl($code) }}" hreflang="{{ str_replace('_', '-', $code) }}">{{ $locale->native }}</a>
+@endforeach
+```
+
+### Alternate links for search engines
+
+```blade
+<head>
+    <x-lingua::hreflang />
+</head>
+```
+
+On a localized page it prints one `<link rel="alternate" hreflang="...">` per installed locale plus `x-default`
+(the default locale). The underscore of a stored code is replaced by a hyphen in the tag (`pt_BR` prints `pt-BR`); the
+`href` keeps the stored code. On any other page it prints nothing.
+
+### Route cache and deploy
+
+The standard route cache stores every variant. After editing a translated slug, or after adding a language that has its
+own slugs, rebuild it:
+
+```bash
+php artisan route:clear && php artisan route:cache
+```
+
+Add that command to your deploy script. `route:cache` reads the slugs from the database: run it where the database is
+reachable and migrated, not in a build step without a database. When the lookup fails, the slug falls back to the
+translation key and the cache is built without error, with routes such as `/en/routes.courses`. Without a route cache each route that uses `Lingua::transRoute()` costs extra
+database queries on every request, so cache routes in production.
+
+### Things to know
+
+- Slug variants are registered after the other routes of the group. A catch-all such as `{locale}/{page}` declared
+  earlier in the same group matches first.
+- `route('about')` needs the `locale` parameter, which Lingua fills on localized pages only. Outside them (pages
+  outside `Route::lingua()`, the 404 page of a code that is not installed, mails, queued jobs, console commands) it
+  throws a `UrlGenerationException`: pass it yourself, `route('about', ['locale' => app()->getLocale()])`.
+- Lingua adds a path formatter to Laravel's URL generator at boot. An application that calls
+  `URL::formatPathUsing()` after Lingua boots replaces it.
+- On a localized page `URL::defaults(['locale' => ...])` is set. It also fills the optional `{locale?}` of the admin
+  `lingua.translations` route, so a link to it generated on that page carries the current locale.
+- The unprefixed redirect depends on the session and on `Accept-Language`. It carries `Vary: Accept-Language, Cookie`,
+  but a CDN that ignores `Vary` must not cache it.
+
+### Migrating from `mcamara/laravel-localization`
+
+The locale list comes from Lingua, so the static `supportedLocales` config is no longer needed. Routes go inside
+`Route::lingua()`, and the helpers map by name. The arguments differ (mcamara's `getLocalizedURL($locale, $url,
+$attributes, $forceDefaultLocation)` against `localizedUrl(?string $locale, ?string $url)`), so check each call:
+
+| `mcamara/laravel-localization`                  | Lingua                         |
+|-------------------------------------------------|--------------------------------|
+| `LaravelLocalization::getLocalizedURL()`        | `Lingua::localizedUrl()`       |
+| `LaravelLocalization::getNonLocalizedURL()`     | `Lingua::nonLocalizedUrl()`    |
+| `LaravelLocalization::getSupportedLocales()`    | `Lingua::supportedLocales()`   |
+| `LaravelLocalization::getLocalesOrder()`        | `Lingua::localesOrder()`       |
+| `LaravelLocalization::getCurrentLocale()`       | `Lingua::currentLocale()`      |
+| `LaravelLocalization::getCurrentLocaleDirection()` | `Lingua::currentDirection()` |
+| `LaravelLocalization::transRoute()`             | `Lingua::transRoute()`         |
+
+---
+
 ## 💎 Lingua Facade
 
 Lingua ships a static `Lingua` facade that gives you programmatic access to language and translation data from anywhere

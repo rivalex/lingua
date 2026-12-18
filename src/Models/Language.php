@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Rivalex\Lingua\Contracts\TranslationRepository;
 use Rivalex\Lingua\Database\Factories\LanguageFactory;
+use Rivalex\Lingua\Support\InstalledLocales;
 
 /**
  * # Language Model
@@ -131,6 +132,24 @@ class Language extends Model
         static::creating(function ($model) {
             $model->sort = self::max('sort') + 1;
         });
+    }
+
+    /**
+     * Drop the cached installed-locales list whenever a language is written or removed,
+     * at once and again once the surrounding transaction has committed.
+     */
+    protected static function booted(): void
+    {
+        $forget = static function (self $model): void {
+            app(InstalledLocales::class)->forget();
+
+            $model->getConnection()->afterCommit(
+                static fn () => app(InstalledLocales::class)->forget()
+            );
+        };
+
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     /**

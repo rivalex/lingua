@@ -120,6 +120,39 @@ return [
      */
     'routes_extra_parameters' => null,
 
+    /*
+     * Localized routes (locale in the URL).
+     *
+     * Routes declared inside Route::lingua(function () { ... }) get a {locale} prefix
+     * (/it/about) and an unprefixed twin (/about). On GET and HEAD the twin redirects
+     * to the localized URL; on any other method it serves the request in the negotiated
+     * locale (the session, then Accept-Language when accept_language is on, then the
+     * default locale). Routes declared outside Route::lingua() are never
+     * redirected, and an application that does not call it sees no change.
+     * Route::lingua() takes an optional array of group attributes as first argument,
+     * like Route::group().
+     *
+     * The {locale} segment is constrained to the codes of the bundled locale dataset,
+     * so a language added from the Lingua UI works at once, also with route:cache.
+     * Whether the locale is installed is decided per request: a code that is not
+     * installed answers 404.
+     *
+     * hide_default_locale - serve the default locale without a prefix: /about serves
+     *   the default locale, and /en/about (default 'en') redirects (301) to /about.
+     * accept_language - when the session holds no locale, redirect the unprefixed URL
+     *   to the first installed locale the browser Accept-Language header asks for,
+     *   else to the default locale.
+     *
+     * Route cache: php artisan route:cache caches every variant. Rebuild it after
+     * editing a translated slug, or after adding a language that has its own slugs.
+     */
+    'routes' => [
+        'localized' => [
+            'hide_default_locale' => false,
+            'accept_language' => true,
+        ],
+    ],
+
     /* =========================================================================
      * UI / PRESENTATION
      * ========================================================================= */

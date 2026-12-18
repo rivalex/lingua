@@ -2,6 +2,30 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.3.0 - 2026-12-18
+
+### Added
+
+- **Localized routes** - `Route::lingua()` registers every route of a group under a `{locale}` prefix (`/it/about`)
+  and as an unprefixed twin that redirects GET and HEAD requests to the negotiated locale (session, then the browser
+  `Accept-Language` header, then the default locale). The `{locale}` segment follows the languages installed in Lingua:
+  a code that is not installed answers 404. Two options in `lingua.routes.localized`: `hide_default_locale` and
+  `accept_language`. Livewire needs no extra setup, and the language selectors redirect to the same page in the new
+  locale. It is opt-in: nothing changes for an application that does not call `Route::lingua()`. `Route::lingua()`
+  belongs at the top level of a routes file: nested in a group with a prefix or a name prefix it throws.
+- **Translated slugs** - `Lingua::transRoute('routes.courses')` as the URI of a localized route gives each language its
+  own slug (`/it/corsi`, `/en/courses`), edited like any other translation. Rebuild the route cache after editing a
+  slug.
+- **URL and locale helpers** - `Lingua::localizedUrl()`, `nonLocalizedUrl()`, `supportedLocales()`, `localesOrder()`,
+  `currentLocale()` and `currentDirection()`.
+- **`<x-lingua::hreflang />`** - alternate-language links for search engines on localized pages.
+
+### Changed
+
+- **Installed languages are cached** - the list of installed languages is read once and kept in the Lingua cache
+  store instead of being queried on every call and every web request. It is forgotten when a language is created,
+  changed or deleted.
+
 ## 3.2.0 - 2026-12-17
 
 ### Added

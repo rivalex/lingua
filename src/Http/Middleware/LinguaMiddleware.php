@@ -5,18 +5,23 @@ declare(strict_types=1);
 namespace Rivalex\Lingua\Http\Middleware;
 
 use Illuminate\Support\Facades\Session;
-use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Support\InstalledLocales;
 
 final class LinguaMiddleware
 {
     public function handle($request, \Closure $next)
     {
+        // A localized route takes its locale from the URL: the URL wins over the session.
+        if ($request->route()?->getAction('lingua')) {
+            return $next($request);
+        }
+
         $sessionLocale = config('lingua.session_variable');
 
         try {
-            $languages = Language::query()->get(['code', 'is_default']);
-            $installed = $languages->pluck('code')->all();
-            $defaultLocale = $languages->firstWhere('is_default', true)?->code ?? config('app.locale');
+            $locales = app(InstalledLocales::class);
+            $installed = $locales->codes();
+            $defaultLocale = $locales->default() ?? config('app.locale');
         } catch (\Throwable) {
             // Table missing (pre-migration) or DB unavailable - never take the
             // whole request down for a locale lookup.

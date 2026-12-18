@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Rivalex\Lingua;
 
+use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 use Livewire\Livewire;
 use Rivalex\Lingua\Commands\AddLangCommand;
 use Rivalex\Lingua\Commands\InstallCommand;
@@ -24,14 +27,20 @@ use Rivalex\Lingua\Contracts\BaseTranslationSource;
 use Rivalex\Lingua\Contracts\TranslationRepository;
 use Rivalex\Lingua\Database\DatabaseRepository;
 use Rivalex\Lingua\Http\Middleware\LinguaMiddleware;
+use Rivalex\Lingua\Http\Middleware\LocalizeFromRoute;
 use Rivalex\Lingua\Locales\BundledTranslationSource;
 use Rivalex\Lingua\Locales\LocaleRegistry;
 use Rivalex\Lingua\Locales\NotificationProjector;
 use Rivalex\Lingua\Models\Language;
+use Rivalex\Lingua\Routing\LocaleNegotiator;
+use Rivalex\Lingua\Routing\LocalizedPathFormatter;
+use Rivalex\Lingua\Routing\LocalizedRequest;
+use Rivalex\Lingua\Routing\LocalizedRouteRegistrar;
 use Rivalex\Lingua\Services\ExtensionRegistry;
 use Rivalex\Lingua\Storage\FileRepository;
 use Rivalex\Lingua\Support\AtomicFileWriter;
 use Rivalex\Lingua\Support\CacheCircuit;
+use Rivalex\Lingua\Support\InstalledLocales;
 use Rivalex\Lingua\Support\LocaleAuthorizer;
 use Rivalex\Lingua\Support\MigrationPublisher;
 use Rivalex\Lingua\Support\RequestMemo;
@@ -73,6 +82,13 @@ class LinguaServiceProvider extends ServiceProvider
         $this->app->scoped(CacheCircuit::class);
 
         $this->app->scoped(TableProbe::class);
+
+        $this->app->scoped(InstalledLocales::class);
+
+        $this->app->singleton(LocalizedRouteRegistrar::class);
+        $this->app->scoped(LocalizedRequest::class);
+        // Scoped, not a singleton: it holds the scoped InstalledLocales.
+        $this->app->scoped(LocaleNegotiator::class);
 
         $this->app->scoped(RequestMemo::class);
         $this->app->scoped(LocaleAuthorizer::class);
@@ -134,6 +150,8 @@ class LinguaServiceProvider extends ServiceProvider
 
         $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', LinguaMiddleware::class);
 
+        $this->bootLocalizedRoutes();
+
         $this->registerDefaultGate();
 
         if (linguaIsFileMode()) {
@@ -185,6 +203,33 @@ class LinguaServiceProvider extends ServiceProvider
             $this->publishes([$translations => $appTranslations], 'lingua-translations');
             $this->publishes([$views => base_path('resources/views/vendor/lingua')], 'lingua-views');
         }
+    }
+
+    /**
+     * The `Route::lingua()` macro and the alias of the localizing middleware.
+     */
+    protected function bootLocalizedRoutes(): void
+    {
+        Route::macro('lingua', function (array|Closure|string $attributes, Closure|string|null $routes = null): void {
+            if (! is_array($attributes)) {
+                $routes = $attributes;
+                $attributes = [];
+            }
+
+            if ($routes === null) {
+                throw new InvalidArgumentException('Route::lingua() needs a routes callback or a routes file.');
+            }
+
+            app(LocalizedRouteRegistrar::class)->register($this, $attributes, $routes);
+        });
+
+        $this->app->make('router')->aliasMiddleware('lingua.localized', LocalizeFromRoute::class);
+
+        // A Livewire update runs it again on the page route, so a component renders in the page's locale.
+        Livewire::addPersistentMiddleware([LocalizeFromRoute::class]);
+
+        // Composed with the path formatter the application set before this provider booted.
+        LocalizedPathFormatter::install($this->app->make('url'), $this->app);
     }
 
     /**

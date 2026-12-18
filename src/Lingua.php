@@ -13,7 +13,9 @@ namespace Rivalex\Lingua;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,10 @@ use Rivalex\Lingua\Locales\NotificationProjector;
 use Rivalex\Lingua\Models\Language;
 use Rivalex\Lingua\Models\LinguaSetting;
 use Rivalex\Lingua\Models\Translation;
+use Rivalex\Lingua\Routing\LocalizedPathFormatter;
+use Rivalex\Lingua\Routing\LocalizedRequest;
+use Rivalex\Lingua\Routing\LocalizedRouteRegistrar;
+use Rivalex\Lingua\Support\InstalledLocales;
 
 class Lingua
 {
@@ -103,25 +109,6 @@ class Lingua
 
         return Language::query()->where('code', '=', $locale)
             ->orWhere('regional', '=', $locale);
-    }
-
-    /**
-     * Execute a runtime DB read, returning $default when Lingua's tables are absent
-     * (pre-install or post-uninstall). Mirrors the guard in registerTranslator().
-     *
-     * @template T
-     *
-     * @param  callable():T  $read
-     * @param  T  $default
-     * @return T
-     */
-    private static function safeRead(callable $read, mixed $default): mixed
-    {
-        try {
-            return $read();
-        } catch (QueryException) {
-            return $default;
-        }
     }
 
     /**
@@ -261,6 +248,11 @@ class Lingua
 
         Language::where('code', $locale)->delete();
 
+        // The query delete bypasses model events: drop the cached list by hand, now and after commit.
+        app(InstalledLocales::class)->forget();
+        // On the languages connection, like the model listeners: a host may keep it apart from the default one.
+        (new Language)->getConnection()->afterCommit(fn () => app(InstalledLocales::class)->forget());
+
         LinguaSetting::markLocaleRemoved($locale);
 
         // Inside a transaction the lang files change only after the commit.
@@ -289,11 +281,10 @@ class Lingua
     {
         $locale = $locale ?? app()->getLocale();
 
-        return self::safeRead(function () use ($locale): bool {
-            $language = Language::where('code', $locale)->first() ?? self::language($locale)->first();
+        $installed = app(InstalledLocales::class);
+        $info = $installed->info($locale);
 
-            return $language?->is_default ?? false;
-        }, false);
+        return $info !== null && $info->code === $installed->default();
     }
 
     /**
@@ -316,7 +307,7 @@ class Lingua
     {
         $locale = $locale ?? app()->getLocale();
 
-        return self::safeRead(fn () => self::language($locale)->first()->name ?? '', '');
+        return app(InstalledLocales::class)->info($locale)?->name ?? '';
     }
 
     /**
@@ -339,7 +330,7 @@ class Lingua
     {
         $locale = $locale ?? app()->getLocale();
 
-        return self::safeRead(fn () => self::language($locale)->first()->native ?? '', '');
+        return app(InstalledLocales::class)->info($locale)?->native ?? '';
     }
 
     /**
@@ -362,7 +353,7 @@ class Lingua
     {
         $locale = $locale ?? app()->getLocale();
 
-        return self::safeRead(fn () => self::language($locale)->first()->direction ?? 'ltr', 'ltr');
+        return app(InstalledLocales::class)->info($locale)?->direction ?? 'ltr';
     }
 
     /**
@@ -447,7 +438,7 @@ class Lingua
      */
     public static function installed(): array
     {
-        return Language::all()->pluck('code')->toArray();
+        return app(InstalledLocales::class)->codes();
     }
 
     /**
@@ -748,7 +739,345 @@ class Lingua
      */
     public static function getDefaultLocale(): string
     {
-        return self::safeRead(fn () => Language::default()?->code, null) ?? config('lingua.default_locale', 'en');
+        return app(InstalledLocales::class)->default() ?? config('lingua.default_locale', 'en');
+    }
+
+    /**
+     * Get the default locale's slug for a translated route.
+     *
+     * Use it as the URI of a route declared inside `Route::lingua()`: the route then also
+     * answers under the slug each installed locale has for the key. Outside a
+     * `Route::lingua()` callback it only returns the slug. A missing translation
+     * falls back to the key itself.
+     *
+     * @param  string  $key  The translation key (e.g., 'routes.courses')
+     * @return string The default locale's slug (e.g., 'courses')
+     *
+     * @example
+     * Route::lingua(function () {
+     *     Route::get(Lingua::transRoute('routes.courses'), CoursesController::class)->name('courses');
+     * });
+     */
+    public static function transRoute(string $key): string
+    {
+        return app(LocalizedRouteRegistrar::class)->slug($key);
+    }
+
+    /**
+     * Get the URL of a page in another locale.
+     *
+     * Without `$url` it is the page being served by a `Route::lingua()` route (route,
+     * parameters and query string; inside a Livewire update the query string comes from the
+     * referer). With `$url` it is the Lingua route matching that internal URL (matched as a
+     * GET request). The result is the same route and parameters in `$locale`, with the
+     * translated slug of that locale and the query string kept; the fragment is dropped.
+     *
+     * A locale that is not installed is replaced by the current locale. An internal URL that
+     * matches no Lingua route is returned unchanged. A URL that is not an internal path (another
+     * host, `//host`, another scheme, a backslash or control character, no leading slash) is never
+     * rewritten into an application URL: the application root URL is returned instead. The result
+     * is always safe as a navigation target, and must still be escaped when it is printed.
+     *
+     * @param  string|null  $locale  The target locale code (null: the current locale)
+     * @param  string|null  $url  An internal path or an absolute URL of this application (null: the current page)
+     * @return string The absolute URL of the page in the locale; outside a Lingua page the current URL
+     *                (`url()->full()`); an internal URL that matches no Lingua route unchanged (it can be
+     *                relative, e.g. '/lingua/languages'); the application root for a URL that is not internal
+     *
+     * @example
+     * // On /it/corsi/5?tab=2
+     * Lingua::localizedUrl('en');
+     * // Returns: 'https://example.com/en/courses/5?tab=2'
+     */
+    public static function localizedUrl(?string $locale = null, ?string $url = null): string
+    {
+        $page = self::localizedPage($url);
+
+        if ($page === null) {
+            return self::unchangedUrl($url);
+        }
+
+        [$route, $parameters, $query] = $page;
+
+        $code = ($locale === null ? null : app(InstalledLocales::class)->info($locale)?->code) ?? self::currentLocale();
+        $formatter = app(LocalizedPathFormatter::class);
+        $relative = trim($formatter->fill(self::defaultUri($route), $parameters), '/');
+        $path = $formatter('/'.$code.($relative === '' ? '' : '/'.$relative), $route);
+
+        return self::appUrl($path, $query);
+    }
+
+    /**
+     * Get the URL of a page without the locale segment.
+     *
+     * The unprefixed variant of the route, with the default locale's slug and the query
+     * string kept. Without `$url` it is the page being served by a `Route::lingua()` route.
+     * The rules for `$url` are those of `localizedUrl()`.
+     *
+     * @param  string|null  $url  An internal path or an absolute URL of this application (null: the current page)
+     * @return string The absolute URL of the unprefixed page; outside a Lingua page the current URL
+     *                (`url()->full()`); an internal URL that matches no Lingua route unchanged (it can be
+     *                relative, e.g. '/lingua/languages'); the application root for a URL that is not internal
+     *
+     * @example
+     * // On /it/corsi/5
+     * Lingua::nonLocalizedUrl();
+     * // Returns: 'https://example.com/courses/5'
+     */
+    public static function nonLocalizedUrl(?string $url = null): string
+    {
+        $page = self::localizedPage($url);
+
+        if ($page === null) {
+            return self::unchangedUrl($url);
+        }
+
+        [$route, $parameters, $query] = $page;
+
+        return self::appUrl('/'.trim(app(LocalizedPathFormatter::class)->fill(self::defaultUri($route), $parameters), '/'), $query);
+    }
+
+    /**
+     * Get the installed locales, ordered by their sort value.
+     *
+     * @return array<string, LocaleInfo> Locale metadata keyed by locale code
+     *
+     * @example
+     * foreach (Lingua::supportedLocales() as $code => $info) {
+     *     echo $info->native;
+     * }
+     */
+    public static function supportedLocales(): array
+    {
+        return app(InstalledLocales::class)->all();
+    }
+
+    /**
+     * Get the codes of the installed locales, ordered by their sort value.
+     *
+     * @return list<string>
+     *
+     * @example
+     * $codes = Lingua::localesOrder();
+     * // Returns: ['en', 'it']
+     */
+    public static function localesOrder(): array
+    {
+        return app(InstalledLocales::class)->codes();
+    }
+
+    /**
+     * Get the locale of the current request.
+     *
+     * @return string The application locale code (e.g., 'it')
+     *
+     * @example
+     * $locale = Lingua::currentLocale();
+     */
+    public static function currentLocale(): string
+    {
+        return app()->getLocale();
+    }
+
+    /**
+     * Get the text direction of the current locale.
+     *
+     * @return string 'ltr' or 'rtl'; 'ltr' when the locale is not installed
+     *
+     * @example
+     * $direction = Lingua::currentDirection();
+     * // Returns: 'rtl' for Arabic
+     */
+    public static function currentDirection(): string
+    {
+        return app(InstalledLocales::class)->info(self::currentLocale())?->direction ?? 'ltr';
+    }
+
+    /**
+     * The Lingua page a URL helper works on: the localized variant of its route, the route
+     * parameters without the locale and the query string. Null when there is none.
+     *
+     * @return array{0: Route, 1: array<string, mixed>, 2: ?string}|null
+     */
+    private static function localizedPage(?string $url): ?array
+    {
+        if ($url === null) {
+            $current = app(LocalizedRequest::class);
+            $route = $current->route();
+
+            if ($route === null) {
+                return null;
+            }
+
+            $query = $current->query();
+        } else {
+            $target = self::internalTarget($url);
+
+            if ($target === null) {
+                return null;
+            }
+
+            [$path, $query] = $target;
+            $request = Request::create($path.($query === null ? '' : '?'.$query));
+            $route = null;
+
+            foreach (app('router')->getRoutes()->getRoutes() as $candidate) {
+                if (is_array($candidate->getAction('lingua')) && $candidate->matches($request)) {
+                    // Bind a copy: the matched route may be the one handling the current request.
+                    $route = clone $candidate;
+                    $route->bind($request);
+
+                    break;
+                }
+            }
+
+            if ($route === null) {
+                return null;
+            }
+        }
+
+        $localized = self::localizedVariant($route);
+
+        if ($localized === null) {
+            return null;
+        }
+
+        return [$localized, Arr::except($route->originalParameters(), 'locale'), $query];
+    }
+
+    /**
+     * The `{locale}` variant of a Lingua route: the route itself, or the sibling of an
+     * unprefixed or translated-slug variant.
+     */
+    private static function localizedVariant(Route $route): ?Route
+    {
+        $lingua = $route->getAction('lingua');
+        $variant = is_array($lingua) ? ($lingua['variant'] ?? null) : null;
+
+        if ($variant === 'localized') {
+            return $route;
+        }
+
+        if ($variant !== 'unprefixed' && $variant !== 'slug') {
+            return null;
+        }
+
+        $locale = (string) ($lingua['locale'] ?? '');
+        $relative = trim($variant === 'slug' ? substr($route->uri(), strlen($locale)) : $route->uri(), '/');
+        $routes = app('router')->getRoutes();
+
+        // A named variant is `<name>.lingua-unprefixed` or `<name>.lingua-<locale>`: one lookup by
+        // name. A cached route collection builds every Route again on getRoutes(), so the scan
+        // below is only for unnamed routes.
+        $name = $route->getName();
+
+        if ($name !== null && preg_match('/^(.+)\.lingua-[^.]+$/', $name, $matches) === 1) {
+            $candidate = $routes->getByName($matches[1]);
+
+            if ($candidate !== null && self::isLocalizedSiblingOf($candidate, $route, $variant, $locale, $relative)) {
+                return $candidate;
+            }
+        }
+
+        foreach ($routes->getRoutes() as $candidate) {
+            if (self::isLocalizedSiblingOf($candidate, $route, $variant, $locale, $relative)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a route is the `{locale}` variant an unprefixed or translated-slug variant was copied from.
+     */
+    private static function isLocalizedSiblingOf(Route $candidate, Route $route, string $variant, string $locale, string $relative): bool
+    {
+        $other = $candidate->getAction('lingua');
+
+        if (! is_array($other) || ($other['variant'] ?? null) !== 'localized') {
+            return false;
+        }
+
+        if ($candidate->methods() !== $route->methods()
+            || $candidate->getAction('uses') !== $route->getAction('uses')
+            || $candidate->getDomain() !== $route->getDomain()) {
+            return false;
+        }
+
+        $own = $variant === 'slug' ? ($other['slugs'][$locale] ?? null) : self::defaultUri($candidate);
+
+        return $own === $relative;
+    }
+
+    /**
+     * The URI of a localized variant without the `{locale}` segment (the default slug).
+     */
+    private static function defaultUri(Route $route): string
+    {
+        return trim((string) preg_replace('#^\{locale\}/?#', '', $route->uri()), '/');
+    }
+
+    /**
+     * The path and query string of a URL that points into this application, or null.
+     *
+     * Accepts an absolute path (`/x`, never `//x`) and an absolute URL on the application host.
+     * Anything else (another host, another scheme, a backslash, a control character) is null.
+     *
+     * @return array{0: string, 1: ?string}|null
+     */
+    private static function internalTarget(string $url): ?array
+    {
+        if (preg_match('/[\x00-\x1f\x7f\\\\]/', $url) === 1) {
+            return null;
+        }
+
+        $parts = parse_url($url);
+
+        // Userinfo (`http://evil.example@host/`) has no place in an internal URL.
+        if ($parts === false || isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
+
+        if (isset($parts['scheme']) || isset($parts['host'])) {
+            $root = parse_url(url()->to('/'));
+            $scheme = strtolower($parts['scheme'] ?? '');
+
+            if (! is_array($root) || ($scheme !== '' && $scheme !== 'http' && $scheme !== 'https')
+                || strcasecmp($parts['host'] ?? '', $root['host'] ?? '') !== 0
+                || ($parts['port'] ?? null) !== ($root['port'] ?? null)) {
+                return null;
+            }
+        } elseif (! str_starts_with($url, '/')) {
+            return null;
+        }
+
+        $path = $parts['path'] ?? '/';
+        $query = $parts['query'] ?? null;
+
+        return [str_starts_with($path, '/') ? $path : '/'.$path, $query === '' ? null : $query];
+    }
+
+    /**
+     * What a URL helper returns when the URL is no Lingua page: the current URL, the given
+     * internal URL unchanged, or the application root for a URL that is not internal.
+     */
+    private static function unchangedUrl(?string $url): string
+    {
+        if ($url === null) {
+            return url()->full();
+        }
+
+        return self::internalTarget($url) === null ? url()->to('/') : $url;
+    }
+
+    /**
+     * An absolute URL built from the application root and a rebuilt path, never from request input
+     * alone, so the host can only be the application's.
+     */
+    private static function appUrl(string $path, ?string $query): string
+    {
+        return rtrim(url()->to('/'), '/').$path.($query === null || $query === '' ? '' : '?'.$query);
     }
 
     /**
@@ -767,7 +1096,7 @@ class Lingua
      */
     public static function hasLocale(string $locale): bool
     {
-        return self::safeRead(fn () => self::language($locale)->exists(), false);
+        return app(InstalledLocales::class)->has($locale);
     }
 
     /**
