@@ -34,9 +34,11 @@ Built on the TALL stack (Tailwind, Alpine, Livewire), Lingua stores translations
 native `lang/` **files** - switchable with a single config value. It ships a bundled dataset of 26 locales aligned to
 Laravel 13 (no `laravel-lang` required), handles published vendor translations safely, supports **CSV, JSON, XLSX, and
 ODS** import/export with a mandatory dry-run preview, offers full RTL support, and can optionally AI-translate missing
-strings via Lingua Pro. Built for **Laravel 12–13, Livewire 4, and PHP 8.3+**.
+strings via Lingua Pro. Optional **localized routes** put the locale in your public URLs (`/it/about`) with translated
+slugs and hreflang links, and an optional per-language ability limits translators to their own languages. Built for
+**Laravel 12–13, Livewire 4, and PHP 8.3+**.
 
-[Features](#-features) · [Installation](#-installation) · [Configuration](#-configuration) · [Storage Drivers](#-storage-drivers) · [Artisan Commands](#-artisan-commands) · [Publishing](#-publishing) · [UI Guide](#-ui-guide) · [Import / Export](#-import--export) · [Language Selector](#-language-selector) · [Facade](#-lingua-facade) · [Architecture](#-architecture) · [Lingua Pro](#-lingua-pro)
+[Features](#-features) · [Installation](#-installation) · [Configuration](#-configuration) · [Storage Drivers](#-storage-drivers) · [Artisan Commands](#-artisan-commands) · [Publishing](#-publishing) · [UI Guide](#-ui-guide) · [Import / Export](#-import--export) · [Language Selector](#-language-selector) · [Localized Routes](#-localized-routes) · [Facade](#-lingua-facade) · [Architecture](#-architecture) · [Lingua Pro](#-lingua-pro)
 
 </div>
 
@@ -63,6 +65,7 @@ strings via Lingua Pro. Built for **Laravel 12–13, Livewire 4, and PHP 8.3+**.
 | **Bundled translation dataset**  | 26 locales × 7 groups (5 902 strings) aligned to Laravel 13 - provisioned at locale install-time |
 | **Rich text support**            | Translations can be plain text, HTML, or Markdown                                                |
 | **Language selector**            | Configurable sidebar, dropdown, modal, or headless language switcher                             |
+| **Localized routes**             | Opt-in locale in the URL (`/it/about`), translated slugs, hreflang, Livewire with no extra setup |
 | **Translation statistics**       | Per-language coverage with progress bars, group breakdown, and missing-key drill-down            |
 | **Shared navigation menu**       | Built-in nav bar on all admin pages; active-page highlighting; toggleable                        |
 | **Host theme**                   | Follows your Tailwind theme: fonts, neutrals, accent and dark mode come from the host            |
@@ -71,6 +74,7 @@ strings via Lingua Pro. Built for **Laravel 12–13, Livewire 4, and PHP 8.3+**.
 | **RTL support**                  | First-class right-to-left language handling                                                      |
 | **Vendor translations**          | Manage package translations alongside your own                                                   |
 | **Authorization gate**           | Deny by default, access control via the `manage-lingua` Laravel Gate (`LINGUA_GATE` to rename)   |
+| **Per-language access**          | Optional second ability that limits a user to some languages (`manage-lingua-locale`)            |
 | **Database-agnostic**            | Full support for SQLite, MySQL, PostgreSQL, and SQL Server                                       |
 | **Safe uninstall**               | `lingua:uninstall` exports translations before removing tables and published files               |
 | **Lingua Facade**                | Fluent programmatic API for reading, writing, and managing languages and translations            |
@@ -84,7 +88,7 @@ strings via Lingua Pro. Built for **Laravel 12–13, Livewire 4, and PHP 8.3+**.
 
 - PHP **8.3+**
 - Laravel **12 | 13**
-- Livewire **4.4.8+**
+- Livewire **4.4.12+**
 - Livewire Flux **2.21+**
 - Tailwind CSS **v4** with Flux configured in the host (`@import` of `flux.css` in `resources/css/app.css`)
 
@@ -249,6 +253,14 @@ return [
     // Optional URI fragment appended to every Lingua page route.
     // Useful for multi-tenant routing, e.g. '{team?}'.
     'routes_extra_parameters' => null,
+
+    // Localized routes for your public pages (Route::lingua()). See "Localized routes".
+    'routes' => [
+        'localized' => [
+            'hide_default_locale' => env('LINGUA_HIDE_DEFAULT_LOCALE', false),
+            'accept_language'     => env('LINGUA_ACCEPT_LANGUAGE', true),
+        ],
+    ],
 
     // -------------------------------------------------------------------------
     // UI / PRESENTATION
@@ -609,6 +621,7 @@ resources/views/vendor/lingua/
 ├── export.blade.php
 ├── import.blade.php
 ├── language/                 # create, delete, row, set-default, sort, table
+├── partials/                 # extension nav items
 └── translation/              # create, delete, row, update
 ```
 
@@ -641,8 +654,8 @@ The languages page is your control center for installed locales.
 
 **Available actions:**
 
-- **Add a language** - choose from 26 bundled locales; the record is created and bundled translations are seeded
-  automatically
+- **Add a language** - choose from the 129 locales of the bundled registry; the record is created and, for the 26
+  locales of the bundled dataset, Laravel's translations are seeded automatically
 - **Remove a language** - confirmation modal prevents accidental deletion; the default language is protected
 - **Set the default language** - one click sets the new application default
 - **Reorder languages** - drag-and-drop to control display order across the UI
@@ -665,7 +678,7 @@ Manage individual translation strings with a filterable, paginated table.
 **Available actions:**
 
 - **Search** by key, group, or value
-- **Filter** by locale, group, or translation type (text / HTML / Markdown)
+- **Filter** by language and group, and choose how many rows to show per page
 - **Show only missing** translations for a locale to focus your translation work
 - **Create** new custom translation entries
 - **Edit** any string inline - the rich-text editor activates automatically for HTML and Markdown types
@@ -1299,6 +1312,20 @@ Lingua::updateLanguages();
 > **Note:** `Lingua::optimize()` is deprecated - surgical cache invalidation per `(locale, group)` pair makes it
 > unnecessary.
 
+### Localized route helpers
+
+```php
+Lingua::transRoute('routes.courses');   // default language's slug, as the URI of a localized route
+Lingua::localizedUrl('it');             // the current page in Italian
+Lingua::nonLocalizedUrl();              // the current page without the locale segment
+Lingua::supportedLocales();             // installed locales as LocaleInfo, keyed by code
+Lingua::localesOrder();                 // installed codes, ordered
+Lingua::currentLocale();                // the locale of the request
+Lingua::currentDirection();             // 'ltr' or 'rtl'
+```
+
+See [Localized routes](#-localized-routes) for the details and examples.
+
 ---
 
 ## 🏗 Architecture
@@ -1451,6 +1478,10 @@ lang/vendor/…        │  ← lingua:sync-to-local
 1. Reads the active locale from the session (`lingua.session_variable`)
 2. Falls back to the database default language
 3. Calls `app()->setLocale()` and conditionally writes the locale to session (avoids dirty session on every request)
+
+On a page served by a `Route::lingua()` route the locale comes from the URL instead: the `lingua.localized` middleware
+sets it, the URL always wins over the session, and the session is updated to match. See
+[Localized routes](#-localized-routes).
 
 ### Authorization
 
