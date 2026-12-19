@@ -1015,7 +1015,7 @@ class Lingua
      */
     private static function defaultUri(Route $route): string
     {
-        return trim((string) preg_replace('#^\{locale\}/?#', '', $route->uri()), '/');
+        return trim(LocalizedRouteRegistrar::withoutLocaleSegment($route->uri()), '/');
     }
 
     /**

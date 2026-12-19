@@ -258,6 +258,50 @@ describe('route cache', function (): void {
     });
 });
 
+describe('catch-all in the group', function (): void {
+    beforeEach(function (): void {
+        Route::lingua(['middleware' => 'web'], function (): void {
+            Route::get(Lingua::transRoute('routes.courses'), [LocalizedPageController::class, 'show'])->name('courses');
+            Route::get('{flavor}', [LocalizedPageController::class, 'flavor'])->name('page');
+        });
+    });
+
+    it('serves the slug of a locale before a catch-all declared after it', function (): void {
+        $this->get('/it/corsi')->assertOk()->assertSee('it|http://localhost/it/corsi', false);
+        $this->get('/en/courses')->assertOk()->assertSee('en|http://localhost/en/courses', false);
+        $this->get('/it/courses')->assertStatus(301)->assertRedirect('/it/corsi');
+        $this->get('/it/chi-siamo')->assertOk()->assertSee('it|chi-siamo', false);
+    });
+
+    it('keeps names and URLs working after the routes are reordered', function (): void {
+        expect(route('courses', ['locale' => 'it'], false))->toBe('/it/corsi')
+            ->and(route('courses', ['locale' => 'en'], false))->toBe('/en/courses')
+            ->and(route('page', ['locale' => 'it', 'flavor' => 'chi-siamo'], false))->toBe('/it/chi-siamo');
+
+        // The URL generator follows the rebuilt collection: a route added afterwards is found by name.
+        Route::get('later', [LocalizedPageController::class, 'show'])->name('later');
+        app('router')->getRoutes()->refreshNameLookups();
+
+        expect(route('later', [], false))->toBe('/later')
+            ->and(app('routes'))->toBe(app('router')->getRoutes());
+    });
+
+    it('serves the slug before the catch-all under a route cache', function (): void {
+        $collection = new RouteCollection;
+
+        foreach (app('router')->getRoutes()->getRoutes() as $route) {
+            if ($route instanceof RoutingRoute && is_array($route->getAction('lingua'))) {
+                $collection->add($route);
+            }
+        }
+
+        app('router')->setCompiledRoutes($collection->compile());
+
+        $this->get('/it/corsi')->assertOk()->assertSee('it|http://localhost/it/corsi', false);
+        $this->get('/it/chi-siamo')->assertOk()->assertSee('it|chi-siamo', false);
+    });
+});
+
 describe('unprefixed redirect', function (): void {
     beforeEach(function (): void {
         registerSlugRoutes();

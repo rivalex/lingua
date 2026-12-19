@@ -148,8 +148,8 @@ return [
      */
     'routes' => [
         'localized' => [
-            'hide_default_locale' => false,
-            'accept_language' => true,
+            'hide_default_locale' => env('LINGUA_HIDE_DEFAULT_LOCALE', false),
+            'accept_language' => env('LINGUA_ACCEPT_LANGUAGE', true),
         ],
     ],
 

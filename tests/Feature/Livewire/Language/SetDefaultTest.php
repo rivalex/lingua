@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Rivalex\Lingua\Livewire\Language\SetDefault;
 use Rivalex\Lingua\Models\Language;
@@ -49,12 +50,19 @@ it('catch `ERRORS` setting default Language for `Language::setDefault($locale)`'
         'is_default' => false,
     ]);
 
+    Log::spy();
+
     $component = Livewire::test(SetDefault::class, ['language' => $newDefault]);
     $component
         ->set('control', $component->get('confirm'))
         ->call('setDefaultLanguage')
         ->assertHasErrors(['setDefaultLanguage' => 'Error setting language as default.'])
+        ->assertDispatched('language_default_set_fail')
         ->assertDispatched('language_default_fail');
+
+    Log::shouldHaveReceived('error')
+        ->once()
+        ->with('Set default language failed! {error}', ['error' => 'Error setting language as default.']);
 
     Language::where('code', 'it')->delete();
 });

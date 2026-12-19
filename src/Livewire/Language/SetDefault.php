@@ -38,9 +38,11 @@ final class SetDefault extends Component
             $this->closeModal();
         } catch (\Throwable $e) {
             $this->closeModal();
+            $this->dispatch('language_default_set_fail');
+            // Deprecated: kept for listeners of the former name, removed in the next major release.
             $this->dispatch('language_default_fail');
             $this->addError('setDefaultLanguage', $e->getMessage());
-            Log::error('Languages reorder failed! {error}', ['error' => $e->getMessage()]);
+            Log::error('Set default language failed! {error}', ['error' => $e->getMessage()]);
         }
     }
 

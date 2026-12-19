@@ -2,6 +2,29 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.4.0 - 2026-12-19
+
+### Added
+
+- **`language_default_set_fail` event** - the Languages page dispatches it when setting the default language fails,
+  matching `language_default_set`.
+- **Localized routes options from the environment** - `LINGUA_HIDE_DEFAULT_LOCALE` and `LINGUA_ACCEPT_LANGUAGE` set
+  `lingua.routes.localized.hide_default_locale` and `accept_language` without publishing the config. The defaults are
+  unchanged.
+
+### Fixed
+
+- **Translated slugs before a catch-all** - a translated slug is matched at the position of its route: with a
+  catch-all such as `{page}` declared after it in the same `Route::lingua()` group, `/it/corsi` no longer reaches the
+  catch-all.
+- **Set-default failure log** - a failure to set the default language is logged as such, no longer as a failed
+  language reorder.
+
+### Deprecated
+
+- **`language_default_fail` event** - still dispatched next to `language_default_set_fail`; it will be removed in the
+  next major release. Listen to `language_default_set_fail` instead.
+
 ## 3.3.0 - 2026-12-18
 
 ### Added

@@ -1,5 +1,11 @@
 # Upgrade Guide
 
+## Upgrading to v3.4
+
+No action is needed. If your application listens to the `language_default_fail` event, listen to
+`language_default_set_fail` instead: both are dispatched in 3.x, and `language_default_fail` will be removed in the next
+major release.
+
 ## Upgrading to v3.3
 
 No action is needed if your application does not use localized routes: `Route::lingua()` is opt-in.

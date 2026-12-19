@@ -353,6 +353,8 @@ return [
 | `LINGUA_STORAGE_DRIVER`     | `database`                   | Storage driver: `database` or `file`      |
 | `LINGUA_GATE`               | `manage-lingua`              | Laravel Gate name for admin authorization |
 | `LINGUA_LOCALE_GATE`        | `manage-lingua-locale`       | Optional per-language ability name        |
+| `LINGUA_HIDE_DEFAULT_LOCALE` | `false`                    | Serve the default locale without a prefix |
+| `LINGUA_ACCEPT_LANGUAGE`    | `true`                       | Browser language picks the redirect locale |
 | `LINGUA_CACHE_STORE`        | `null`                       | Cache store (null = app default)          |
 | `LINGUA_CACHE_PREFIX`       | `lingua.trans`               | Cache key prefix                          |
 | `LINGUA_SUPPRESS_PRO_NUDGE` | `false`                      | Hide the Lingua Pro upgrade prompt        |
@@ -982,11 +984,14 @@ language code as stored: a regional code such as `it_IT` is not accepted in the 
 // config/lingua.php
 'routes' => [
     'localized' => [
-        'hide_default_locale' => false,
-        'accept_language' => true,
+        'hide_default_locale' => env('LINGUA_HIDE_DEFAULT_LOCALE', false),
+        'accept_language' => env('LINGUA_ACCEPT_LANGUAGE', true),
     ],
 ],
 ```
+
+Both options can be set from `.env` without publishing the config: `LINGUA_HIDE_DEFAULT_LOCALE=true`,
+`LINGUA_ACCEPT_LANGUAGE=false`.
 
 | Option                | Default | Effect                                                                                                    |
 |-----------------------|---------|-----------------------------------------------------------------------------------------------------------|
@@ -1090,15 +1095,20 @@ database queries on every request, so cache routes in production.
 
 ### Things to know
 
-- Slug variants are registered after the other routes of the group. A catch-all such as `{locale}/{page}` declared
-  earlier in the same group matches first.
+- Routes are matched in the order they are declared, as in any Laravel routes file, and a translated slug is matched
+  at the position of its route. Declare a catch-all such as `Route::get('{page}', ...)` last in the group: declared
+  before other routes, it matches their URLs first.
 - `route('about')` needs the `locale` parameter, which Lingua fills on localized pages only. Outside them (pages
   outside `Route::lingua()`, the 404 page of a code that is not installed, mails, queued jobs, console commands) it
   throws a `UrlGenerationException`: pass it yourself, `route('about', ['locale' => app()->getLocale()])`.
 - Lingua adds a path formatter to Laravel's URL generator at boot. An application that calls
   `URL::formatPathUsing()` after Lingua boots replaces it.
-- On a localized page `URL::defaults(['locale' => ...])` is set. It also fills the optional `{locale?}` of the admin
-  `lingua.translations` route, so a link to it generated on that page carries the current locale.
+- On a localized page `URL::defaults(['locale' => ...])` is set, for every route of the request: any route with an
+  optional `{locale?}` parameter, yours or the admin `lingua.translations` route, gets the current locale when a link
+  to it is generated on that page (`/lingua/translations/it` on an Italian page). Pass the parameter yourself to
+  choose another value.
+- A route parameter value that contains `?` or `#` needs Laravel 12.70 or 13.31 or later: earlier releases do not
+  encode these characters, so the generated URL is cut at them, with or without Lingua.
 - The unprefixed redirect depends on the session and on `Accept-Language`. It carries `Vary: Accept-Language, Cookie`,
   but a CDN that ignores `Vary` must not cache it.
 

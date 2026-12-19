@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Routing\Route;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
@@ -108,10 +109,16 @@ final class LocalizedRouteRegistrar
             $this->addUnprefixedVariant($router, $route);
         }
 
+        $followers = [];
+
         foreach ($translated as $variant) {
             foreach ($variant['slugs'] as $locale => $uri) {
-                $this->addVariant($router, $variant['route'], $locale.'/'.$uri, ['variant' => 'slug', 'locale' => $locale], '.lingua-'.$locale);
+                $followers[spl_object_id($variant['route'])][] = $this->addVariant($router, $variant['route'], $locale.'/'.$uri, ['variant' => 'slug', 'locale' => $locale], '.lingua-'.$locale);
             }
+        }
+
+        if ($followers !== []) {
+            $this->placeAfterTheirRoute($router, $followers);
         }
 
         $router->getRoutes()->refreshNameLookups();
@@ -137,7 +144,7 @@ final class LocalizedRouteRegistrar
         $translated = [];
 
         foreach ($added as $route) {
-            $relative = preg_replace('#^\{locale\}/?#', '', $route->uri());
+            $relative = self::withoutLocaleSegment($route->uri());
 
             if ($prefix !== '') {
                 if (! str_starts_with($relative, $prefix.'/')) {
@@ -216,6 +223,14 @@ final class LocalizedRouteRegistrar
         return $matches[1];
     }
 
+    /**
+     * A variant URI without its leading `{locale}` segment.
+     */
+    public static function withoutLocaleSegment(string $uri): string
+    {
+        return (string) preg_replace('#^\{locale\}/?#', '', $uri);
+    }
+
     private static function clean(string $slug): string
     {
         return trim($slug, " \t\n\r\0\x0B/");
@@ -256,16 +271,60 @@ final class LocalizedRouteRegistrar
 
     private function addUnprefixedVariant(Router $router, Route $route): void
     {
-        $uri = preg_replace('#^\{locale\}/?#', '', $route->uri());
+        $uri = self::withoutLocaleSegment($route->uri());
         $lingua = ['variant' => 'unprefixed', ...Arr::only((array) $route->getAction('lingua'), ['slugs'])];
 
         $this->addVariant($router, $route, $uri, $lingua, '.lingua-unprefixed');
     }
 
     /**
+     * Moves every slug variant right after the localized route it comes from.
+     *
+     * The variants are added once the whole group is registered, so a catch-all declared later
+     * in the group (`{locale}/{page}`) would match `/it/corsi` before them. Laravel matches routes
+     * in the order they were added and cannot insert one, so the collection is rebuilt with the
+     * same routes in the right order. `Router::setRoutes()` rebinds `routes`, which also hands the
+     * new collection to the URL generator.
+     *
+     * @param  array<int, list<Route>>  $followers  slug variants keyed by the object id of their route
+     */
+    private function placeAfterTheirRoute(Router $router, array $followers): void
+    {
+        $current = $router->getRoutes();
+
+        if (! $current instanceof RouteCollection) {
+            return;
+        }
+
+        $moved = [];
+
+        foreach ($followers as $variants) {
+            foreach ($variants as $variant) {
+                $moved[spl_object_id($variant)] = true;
+            }
+        }
+
+        $ordered = new RouteCollection;
+
+        foreach ($current->getRoutes() as $route) {
+            if (isset($moved[spl_object_id($route)])) {
+                continue;
+            }
+
+            $ordered->add($route);
+
+            foreach ($followers[spl_object_id($route)] ?? [] as $variant) {
+                $ordered->add($variant);
+            }
+        }
+
+        $router->setRoutes($ordered);
+    }
+
+    /**
      * @param  array<string, mixed>  $lingua
      */
-    private function addVariant(Router $router, Route $route, string $uri, array $lingua, string $nameSuffix): void
+    private function addVariant(Router $router, Route $route, string $uri, array $lingua, string $nameSuffix): Route
     {
         $action = Arr::except($route->getAction(), ['prefix', 'as', 'where']);
 
@@ -294,5 +353,7 @@ final class LocalizedRouteRegistrar
         if ($wheres !== []) {
             $variant->where($wheres);
         }
+
+        return $variant;
     }
 }
