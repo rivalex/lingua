@@ -1,7 +1,11 @@
 name: run-tests
 
+# The release pushes the branch and the tag of the same commit together: run on the branch only,
+# so each release is tested once (the tag points to the tested commit, and the README badge
+# reads the default branch).
 on:
   push:
+    branches: [master]
     paths:
       - '**.php'
       - '.github/workflows/run-tests.yml'

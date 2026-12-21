@@ -2,6 +2,22 @@
 
 All notable changes to `lingua` will be documented in this file.
 
+## 3.5.0 - 2026-12-21
+
+### Changed
+
+- **Bundled editor libraries** - the shipped JavaScript is rebuilt with DOMPurify 3.5.2 and Tiptap 3.35.3.
+
+### Fixed
+
+- **Localized routes behind `auth`** - the locale of the URL is set right after the session starts, before the rest
+  of the `web` group and before route middleware such as `auth`. A guest on `/it/dashboard` is redirected to
+  `/it/login` instead of getting an error when `login` is a localized route, and middleware appended to the `web`
+  group can call `route()` to a localized route without passing `locale`.
+- **Lingua's middleware kept when the HTTP kernel changes later** - Lingua registers its `web` middleware on the
+  application's HTTP kernel: a package or application that changes the kernel's middleware after Lingua boots no
+  longer removes it.
+
 ## 3.4.0 - 2026-12-19
 
 ### Added

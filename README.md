@@ -382,7 +382,10 @@ table name that `spatie/laravel-translation-loader` uses as well.
 ## 💾 Storage Drivers
 
 <p align="center">
-  <img src="src/dist/images/languages-page.png" alt="Lingua Languages page - manage installed locales with per-language translation coverage bars" width="850">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/dist/images/languages-page-dark.webp">
+    <img src="src/dist/images/languages-page.webp" alt="Lingua Languages page - manage installed locales with per-language translation coverage bars" width="850">
+  </picture>
 </p>
 
 Lingua supports two storage backends, selectable at install time or switched later.
@@ -670,7 +673,10 @@ translation effort. Sync buttons are hidden in file mode.
 ### Translations page - `/lingua/translations/{locale?}`
 
 <p align="center">
-  <img src="src/dist/images/translations-page.png" alt="Lingua Translations page - edit translation strings inline in a filterable, paginated table" width="850">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/dist/images/translations-page-dark.webp">
+    <img src="src/dist/images/translations-page.webp" alt="Lingua Translations page - edit translation strings inline in a filterable, paginated table" width="850">
+  </picture>
 </p>
 
 Manage individual translation strings with a filterable, paginated table.
@@ -690,7 +696,10 @@ The filter bar is sticky with a configurable top offset (`ui.sticky_top`) for ap
 ### Statistics page - `/lingua/statistics`
 
 <p align="center">
-  <img src="src/dist/images/statistics-coverage.png" alt="Lingua Statistics page - per-language translation coverage with progress bars and missing-key counts" width="850">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/dist/images/statistics-coverage-dark.webp">
+    <img src="src/dist/images/statistics-coverage.webp" alt="Lingua Statistics page - per-language translation coverage with progress bars and missing-key counts" width="850">
+  </picture>
 </p>
 
 The statistics page gives you a bird's-eye view of your translation coverage.
@@ -831,7 +840,10 @@ prevent formula execution.
 ### Import
 
 <p align="center">
-  <img src="src/dist/images/transfer-import-diff.png" alt="Lingua import dry-run preview - create, update, skip and error counts with a row-by-row diff before committing" width="850">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/dist/images/transfer-import-diff-dark.webp">
+    <img src="src/dist/images/transfer-import-diff.webp" alt="Lingua import dry-run preview - create, update, skip and error counts with a row-by-row diff before committing" width="850">
+  </picture>
 </p>
 
 The import flow is a two-step process:
@@ -852,7 +864,10 @@ Import behavior:
 ## 🌐 Language Selector
 
 <p align="center">
-  <img src="src/dist/images/selector-modal.png" alt="Lingua language selector - modal language switcher with flags for your application's end users" width="550">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/dist/images/selector-modal-dark.webp">
+    <img src="src/dist/images/selector-modal.webp" alt="Lingua language selector - modal language switcher with flags for your application's end users" width="550">
+  </picture>
 </p>
 
 Embed a language switcher anywhere in your Blade layouts:
@@ -1024,6 +1039,14 @@ Any other method (POST, PUT, DELETE...) is served on the unprefixed URL in that 
 Routes declared outside `Route::lingua()` are never redirected. The URL always wins over the session: on a localized
 page the active locale is the one in the URL, and the session is updated to match.
 
+### Middleware order
+
+Lingua localizes a request right after the session starts, before the rest of the `web` group and before route
+middleware such as `auth`. Every middleware after it builds URLs in the page's locale: on `/it/dashboard` a guest is
+redirected to `/it/login`, and a middleware you append to the `web` group can call `route()` without a `locale`. The
+redirects of the unprefixed URL, of `hide_default_locale` and of translated slugs, and the 404 of a code that is not
+installed, also come before `auth`. Routes outside `Route::lingua()` keep their middleware order.
+
 ### Livewire
 
 No extra setup. Livewire's update route is not prefixed and `LinguaMiddleware` stays in the `web` group. Livewire
@@ -1114,6 +1137,8 @@ database queries on every request, so cache routes in production.
 - `route('about')` needs the `locale` parameter, which Lingua fills on localized pages only. Outside them (pages
   outside `Route::lingua()`, the 404 page of a code that is not installed, mails, queued jobs, console commands) it
   throws a `UrlGenerationException`: pass it yourself, `route('about', ['locale' => app()->getLocale()])`.
+- A middleware that runs before the session starts (a global middleware, or one prepended to the `web` group) sees no
+  locale yet: the same rule applies to `route()` there.
 - Lingua adds a path formatter to Laravel's URL generator at boot. An application that calls
   `URL::formatPathUsing()` after Lingua boots replaces it.
 - On a localized page `URL::defaults(['locale' => ...])` is set, for every route of the request: any route with an

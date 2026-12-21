@@ -6,7 +6,9 @@ namespace Rivalex\Lingua;
 
 use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Foundation\Http\Kernel;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -148,7 +150,7 @@ class LinguaServiceProvider extends ServiceProvider
         // Livewire components without an explicit app() call in Blade.
         View::share('linguaExtensions', $this->app->make(ExtensionRegistry::class));
 
-        $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', LinguaMiddleware::class);
+        $this->httpKernel()->appendMiddlewareToGroup('web', LinguaMiddleware::class);
 
         $this->bootLocalizedRoutes();
 
@@ -225,11 +227,29 @@ class LinguaServiceProvider extends ServiceProvider
 
         $this->app->make('router')->aliasMiddleware('lingua.localized', LocalizeFromRoute::class);
 
+        // Right after the session starts: the URL locale and its URL default must be set before
+        // any middleware that builds a URL (auth's login redirect, CSRF's 419 page, the host's own
+        // `web` middleware). The priority sort moves it ahead of the unlisted group middleware too.
+        $this->httpKernel()->addToMiddlewarePriorityAfter(StartSession::class, LocalizeFromRoute::class);
+
         // A Livewire update runs it again on the page route, so a component renders in the page's locale.
         Livewire::addPersistentMiddleware([LocalizeFromRoute::class]);
 
         // Composed with the path formatter the application set before this provider booted.
         LocalizedPathFormatter::install($this->app->make('url'), $this->app);
+    }
+
+    /**
+     * The kernel that serves the request: the singleton bound to the contract. Making the
+     * concrete class builds a new kernel each time, and the next sync of the real one to
+     * the router would drop what was added to it. A custom kernel that does not extend
+     * Laravel's keeps the previous behaviour.
+     */
+    protected function httpKernel(): Kernel
+    {
+        $kernel = $this->app->make(HttpKernelContract::class);
+
+        return $kernel instanceof Kernel ? $kernel : $this->app->make(Kernel::class);
     }
 
     /**

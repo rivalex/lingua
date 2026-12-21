@@ -1,5 +1,12 @@
 # Upgrade Guide
 
+## Upgrading to v3.5
+
+No action is needed. On routes registered with `Route::lingua()`, Lingua now sets the locale right after the session
+starts, before the rest of the `web` group and before route middleware such as `auth`: the redirects of the unprefixed
+URL and of translated slugs, and the 404 of a language code that is not installed, now come before `auth` redirects a
+guest to the login page.
+
 ## Upgrading to v3.4
 
 No action is needed. If your application listens to the `language_default_fail` event, listen to
